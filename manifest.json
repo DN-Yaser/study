@@ -1,0 +1,20 @@
+{
+  "name": "برنامه مطالعه شیفتی",
+  "short_name": "برنامه مطالعه",
+  "description": "برنامه‌ریزی مطالعه ۴ ساعته بر اساس شیفت کاری و ثبت سابقه",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#1e3a8a",
+  "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
