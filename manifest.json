@@ -1,20 +1,27 @@
 {
-  "name": "برنامه مطالعه شیفتی",
-  "short_name": "برنامه مطالعه",
-  "description": "برنامه‌ریزی مطالعه ۴ ساعته بر اساس شیفت کاری و ثبت سابقه",
-  "lang": "fa",
-  "dir": "rtl",
-  "start_url": "./index.html",
+  "name": "مسیر پزشکی ۱۴۰۷ | برنامه‌ریز پرستار کنکوری",
+  "short_name": "مسیر ۱۴۰۷",
+  "description": "برنامه‌ریز جامع و منعطف کنکور تجربی و امتحانات نهایی ۱۴۰۷ ویژه کادر درمان",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f1f5f9",
-  "theme_color": "#1e3a8a",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "fa",
+  "theme_color": "#0d9488",
+  "background_color": "#f8fafc",
   "icons": [
+    {
+      "src": "./icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "./icon.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any"
+      "purpose": "any maskable"
     }
   ]
 }

@@ -1,25 +1,21 @@
-const CACHE_NAME = 'shift-study-pwa-v1';
+const CACHE_NAME = 'medpath-1407-v1';
 const ASSETS = [
   './',
   './index.html',
+  './styles.css',
+  './jalali.js',
+  './data.js',
+  './app.js',
   './manifest.json',
   './icon.png',
-  './Nazanin.ttf',
-  './Nazanin_Bold.ttf'
+  './Shabnam.ttf',
+  './Shabnam_Bold.ttf'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return Promise.allSettled(
-        ASSETS.map((url) =>
-          fetch(url)
-            .then((response) => {
-              if (response.ok) return cache.put(url, response);
-            })
-            .catch(() => {})
-        )
-      );
+      return Promise.allSettled(ASSETS.map((url) => cache.add(url)));
     })
   );
   self.skipWaiting();
@@ -36,18 +32,20 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// استراتژی Network-First: اول نسخه جدید را از گیت‌هاب می‌گیرد، اگر آفلاین بود از کش می‌خواند
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    fetch(event.request)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.ok) {
-          const clone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return networkResponse;
-      })
-      .catch(() => caches.match(event.request))
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match('./index.html'));
+    })
   );
 });

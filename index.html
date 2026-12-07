@@ -1,1242 +1,265 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>برنامه مطالعه شیفتی</title>
-
-  <!-- تنظیمات PWA و آیکون برای اندروید و آیفون -->
-  <link rel="manifest" href="./manifest.json">
-  <link rel="icon" type="image/png" href="./icon.png">
-  <link rel="apple-touch-icon" href="./icon.png">
-  <meta name="theme-color" content="#1e3a8a">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="برنامه مطالعه">
-
-  <style>
-    @font-face {
-      font-family: 'ShabnamFont';
-      src: url('./Shabnam.ttf') format('truetype');
-      font-weight: normal;
-      font-style: normal;
-      font-display: swap;
-    }
-    @font-face {
-      font-family: 'ShabnamFont';
-      src: url('./Shabnam_Bold.ttf') format('truetype');
-      font-weight: bold;
-      font-style: normal;
-      font-display: swap;
-    }
-
-    :root {
-      --primary: #1e3a8a;
-      --primary-light: #eff6ff;
-      --accent: #0f766e;
-      --accent-bg: #f0fdfa;
-      --accent-border: #99f6e4;
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #1e293b;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --danger: #dc2626;
-      --warn-bg: #fffbeb;
-      --warn-border: #fde68a;
-    }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    body, button, input, textarea {
-      font-family: 'ShabnamFont', Tahoma, Arial, sans-serif;
-    }
-
-    body {
-      margin: 0;
-      padding: 0;
-      background-color: var(--bg);
-      color: var(--text);
-      direction: rtl;
-      text-align: right;
-      font-size: 18px;
-      line-height: 1.6;
-      padding-bottom: 40px;
-    }
-
-    .container {
-      max-width: 680px;
-      margin: 0 auto;
-      padding: 12px;
-    }
-
-    /* هدر و تاریخ */
-    .header {
-      background: linear-gradient(135deg, #1e3a8a, #2563eb);
-      color: #ffffff;
-      border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 12px;
-      box-shadow: 0 4px 12px rgba(30, 58, 138, 0.2);
-    }
-
-    .header-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .app-title {
-      font-size: 22px;
-      font-weight: bold;
-      margin: 0;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .app-title img {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      background: #fff;
-      object-fit: cover;
-    }
-
-    .date-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: rgba(255, 255, 255, 0.14);
-      border-radius: 12px;
-      padding: 8px 10px;
-      gap: 8px;
-    }
-
-    .date-btn {
-      background: rgba(255, 255, 255, 0.2);
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 16px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    .date-btn:active {
-      transform: scale(0.96);
-    }
-
-    .date-display {
-      text-align: center;
-      flex: 1;
-    }
-
-    .date-jalali {
-      font-size: 20px;
-      font-weight: bold;
-      display: block;
-    }
-
-    .date-sub {
-      font-size: 14px;
-      opacity: 0.9;
-      cursor: pointer;
-    }
-
-    /* تب‌های اصلی */
-    .tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .tab-btn {
-      background: var(--card);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px;
-      font-size: 18px;
-      font-weight: bold;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .tab-btn.active {
-      background: var(--primary);
-      color: #fff;
-      border-color: var(--primary);
-      box-shadow: 0 2px 8px rgba(30, 58, 138, 0.2);
-    }
-
-    /* کارت‌ها */
-    .card {
-      background: var(--card);
-      border-radius: 16px;
-      padding: 14px;
-      margin-bottom: 12px;
-      border: 1px solid var(--border);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-    }
-
-    .section-title {
-      font-size: 19px;
-      font-weight: bold;
-      margin: 0 0 10px 0;
-      color: var(--primary);
-    }
-
-    /* انتخاب شیفت */
-    .shift-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 8px;
-    }
-
-    .shift-btn {
-      background: #f8fafc;
-      border: 2px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 8px;
-      font-size: 17px;
-      font-weight: bold;
-      color: var(--text);
-      cursor: pointer;
-      text-align: center;
-      transition: all 0.15s;
-    }
-
-    .shift-btn span {
-      display: block;
-      font-weight: normal;
-      font-size: 14px;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .shift-btn:last-child {
-      grid-column: span 2;
-    }
-
-    .shift-btn.active {
-      background: var(--primary-light);
-      border-color: var(--primary);
-      color: var(--primary);
-    }
-
-    .off-mode-box {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px dashed var(--border);
-      display: flex;
-      gap: 8px;
-    }
-
-    .off-mode-btn {
-      flex: 1;
-      padding: 8px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #f8fafc;
-      font-size: 15px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    .off-mode-btn.active {
-      background: var(--accent);
-      color: #fff;
-      border-color: var(--accent);
-    }
-
-    /* نوار پیشرفت */
-    .progress-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 17px;
-      font-weight: bold;
-      margin-bottom: 8px;
-    }
-
-    .progress-track {
-      width: 100%;
-      height: 12px;
-      background: #e2e8f0;
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .progress-fill {
-      height: 100%;
-      background: linear-gradient(90deg, #0d9488, #10b981);
-      width: 0%;
-      transition: width 0.3s ease;
-    }
-
-    /* لیست ساعات برنامه */
-    .schedule-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .task-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 12px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      background: #fff;
-      cursor: pointer;
-      transition: all 0.15s;
-      user-select: none;
-    }
-
-    .task-item.is-study {
-      background: var(--accent-bg);
-      border-color: var(--accent-border);
-    }
-
-    .task-item.done {
-      opacity: 0.68;
-      background: #f8fafc;
-    }
-
-    .task-item.done .task-title {
-      text-decoration: line-through;
-    }
-
-    .task-checkbox {
-      width: 24px;
-      height: 24px;
-      min-width: 24px;
-      margin-top: 3px;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    .task-content {
-      flex: 1;
-    }
-
-    .task-time {
-      display: inline-block;
-      font-size: 15px;
-      font-weight: bold;
-      color: var(--primary);
-      background: rgba(30, 58, 138, 0.08);
-      padding: 1px 8px;
-      border-radius: 6px;
-      margin-bottom: 4px;
-    }
-
-    .task-item.is-study .task-time {
-      color: var(--accent);
-      background: rgba(15, 118, 110, 0.12);
-    }
-
-    .task-title {
-      font-size: 18px;
-      font-weight: bold;
-      display: block;
-    }
-
-    .task-sub {
-      font-size: 15px;
-      color: var(--muted);
-      display: block;
-      margin-top: 2px;
-    }
-
-    .note-box {
-      background: var(--warn-bg);
-      border: 1px solid var(--warn-border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: 16px;
-      margin-top: 10px;
-    }
-
-    .daily-note-input {
-      width: 100%;
-      min-height: 75px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-      font-size: 17px;
-      resize: vertical;
-      background: #f8fafc;
-    }
-
-    .daily-note-input:focus {
-      outline: 2px solid var(--primary);
-      background: #fff;
-    }
-
-    /* بخش سابقه و JSON */
-    .hidden {
-      display: none !important;
-    }
-
-    .actions-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
-    .action-btn {
-      border: none;
-      border-radius: 12px;
-      padding: 12px 10px;
-      font-size: 17px;
-      font-weight: bold;
-      cursor: pointer;
-      color: #fff;
-      text-align: center;
-    }
-
-    .btn-export {
-      background: var(--accent);
-    }
-
-    .btn-import {
-      background: var(--primary);
-    }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      text-align: center;
-    }
-
-    .stat-box {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 6px;
-    }
-
-    .stat-num {
-      font-size: 22px;
-      font-weight: bold;
-      color: var(--primary);
-      display: block;
-    }
-
-    .stat-label {
-      font-size: 14px;
-      color: var(--muted);
-    }
-
-    .history-item {
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 8px;
-      background: #fff;
-    }
-
-    .history-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-weight: bold;
-      margin-bottom: 4px;
-    }
-
-    .history-meta {
-      font-size: 15px;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .history-btns {
-      display: flex;
-      gap: 8px;
-    }
-
-    .small-btn {
-      padding: 5px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #f8fafc;
-      font-size: 15px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-
-    .small-btn.delete {
-      color: var(--danger);
-      border-color: #fecaca;
-      background: #fef2f2;
-    }
-
-    .empty-state {
-      text-align: center;
-      color: var(--muted);
-      padding: 25px 10px;
-    }
-
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #1e293b;
-      color: #fff;
-      padding: 10px 20px;
-      border-radius: 999px;
-      font-size: 16px;
-      font-weight: bold;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-      z-index: 1000;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.25s;
-    }
-
-    .toast.show {
-      opacity: 1;
-    }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d9488" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>مسیر پزشکی ۱۴۰۷ | برنامه‌ریز پرستار کنکوری</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon.png" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-
-  <div class="container">
-    <!-- هدر و تاریخ -->
-    <header class="header">
-      <div class="header-top">
-        <h1 class="app-title">
-          <img src="./icon.png" alt="آیکون" onerror="this.style.display='none'">
-          برنامه مطالعه شیفتی
-        </h1>
-      </div>
-      <div class="date-bar">
-        <button class="date-btn" id="prevDayBtn">▶ روز قبل</button>
-        <div class="date-display">
-          <span class="date-jalali" id="jalaliDateText">...</span>
-          <span class="date-sub" id="todayJumpBtn" title="بازگشت به امروز">بازگشت به تاریخ امروز</span>
+  <div class="app-shell">
+    <!-- هدر ثابت بالای صفحه -->
+    <header class="top-bar">
+      <div class="top-bar-right">
+        <img src="./icon.png" alt="آیکون" class="brand-icon" onerror="this.style.display='none'" />
+        <div>
+          <h1 class="app-title">مسیر پزشکی ۱۴۰۷</h1>
+          <p id="header-date" class="header-sub">در حال خواندن تاریخ گوشی...</p>
         </div>
-        <button class="date-btn" id="nextDayBtn">روز بعد ◀</button>
+      </div>
+      <div class="top-bar-left">
+        <span id="phase-pill" class="phase-pill">فاز ۱</span>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="تغییر حالت شب و روز" title="حالت شبکاری / روز">🌙</button>
       </div>
     </header>
 
-    <!-- تب‌ها -->
-    <div class="tabs">
-      <button class="tab-btn active" id="tabTodayBtn">📅 برنامه روز</button>
-      <button class="tab-btn" id="tabHistoryBtn">📊 ذخیره و بازیابی برنامه</button>
-    </div>
+    <!-- محتوای پنل‌ها -->
+    <main class="main-content">
+      <!-- پنل ۱: امروز و شیفت -->
+      <section id="panel-today" class="panel active" aria-label="داشبورد امروز">
+        <div class="countdown-grid" id="countdown-cards"></div>
 
-    <!-- نمای روز جاری -->
-    <main id="todayView">
-      <!-- انتخاب شیفت -->
-      <section class="card">
-        <h2 class="section-title">انتخاب وضعیت شیفت این روز:</h2>
-        <div class="shift-grid" id="shiftGrid">
-          <button class="shift-btn" data-shift="morning">شیفت صبح <span>۰۶:۳۰ تا ۱۴:۳۰ (۸ ساعت مطالعه)</span></button>
-          <button class="shift-btn" data-shift="afternoon">شیفت عصر <span>۱۲:۳۰ تا ۲۰:۳۰ ( ۸ساعت مطالعه)</span></button>
-          <button class="shift-btn" data-shift="night">شیفت شب <span>۱۸:۳۰ تا ۰۸:۳۰ (۸ ساعت مطالعه)</span></button>
-          <button class="shift-btn" data-shift="post_night">روز بعد شب‌کاری <span>بازگشت ۰۸:۳۰ (۸ ساعت مطالعه)</span></button>
-          <button class="shift-btn" data-shift="off">روز آف / تعطیل <span>کاملاً آزاد (۱۲ یا ۱۶ ساعت مطالعه)</span></button>
+        <!-- کارت انتخاب نوع شیفت امروز -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🩺 وضعیت شیفت امروز من چیه؟</h2>
+            <span id="today-weekday-badge" class="badge badge-teal">امروز</span>
+          </div>
+          <div class="shift-selector" id="today-shift-selector"></div>
+          <div id="shift-mentor-tip" class="tip-box"></div>
         </div>
 
-        <div class="off-mode-box hidden" id="offModeBox">
-          <button class="off-mode-btn" data-offmode="off_a">حالت الف: ۴ بلوک (۱۶ ساعت مطالعه)</button>
-          <button class="off-mode-btn" data-offmode="off_b">حالت ب: ۳ بلوک (۱۲ ساعت • ۷ تا ۲۳)</button>
+        <!-- کارت هدف هفتگی -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">📊 پیشرفت هفته جاری</h2>
+            <span id="weekly-hours-badge" class="badge badge-neutral">۰ از ۲۰ ساعت</span>
+          </div>
+          <div class="progress-track">
+            <div id="weekly-progress-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="split-metrics" id="weekly-split-metrics"></div>
+        </div>
+
+        <!-- تایمر و ثبت مطالعه -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">⏱️ تایمر مطالعه (ضدزدگی)</h2>
+            <div class="timer-mode-switch">
+              <button type="button" class="mini-btn active" data-timer-mode="stopwatch">کرنومتر</button>
+              <button type="button" class="mini-btn" data-timer-mode="pomodoro">۲۵ دقیقه‌ای</button>
+            </div>
+          </div>
+          <div class="timer-display" id="timer-display">۰۰:۰۰:۰۰</div>
+          <div class="timer-controls">
+            <button id="timer-start-btn" type="button" class="btn btn-primary">شروع مطالعه</button>
+            <button id="timer-pause-btn" type="button" class="btn btn-secondary" hidden>توقف</button>
+            <button id="timer-save-btn" type="button" class="btn btn-accent" hidden>ثبت این زمان</button>
+            <button id="timer-reset-btn" type="button" class="btn btn-ghost">صفر کردن</button>
+          </div>
+        </div>
+
+        <!-- فرم ثبت سریع گزارش مطالعه -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">📝 ثبت سابقه مطالعاتی</h2>
+          </div>
+          <form id="study-log-form" class="form-grid">
+            <div class="form-group">
+              <label for="log-subject">درس و استاد</label>
+              <select id="log-subject" required></select>
+            </div>
+            <div class="form-group">
+              <label for="log-type">نوع فعالیت</label>
+              <select id="log-type" required>
+                <option value="video">🎬 دیدن فیلم (دور تند ۱.۲۵ تا ۱.۵)</option>
+                <option value="test_m3">🧩 تست مضرب ۳ (دور اول)</option>
+                <option value="test_full">⚡ تست کامل / زمان‌دار</option>
+                <option value="nahaee">✍️ تشریحی و امتحان نهایی</option>
+                <option value="review">🔁 مرور جزوه و کتاب درسی</option>
+              </select>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="log-minutes">مدت زمان (دقیقه)</label>
+                <input id="log-minutes" type="number" min="5" max="720" value="60" required />
+              </div>
+              <div class="form-group">
+                <label for="log-date">تاریخ شمسی</label>
+                <input id="log-date" type="text" placeholder="۱۴۰۵/۰۹/۱۶" required />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="log-tests">تعداد تست (اختیاری)</label>
+                <input id="log-tests" type="number" min="0" max="500" value="0" />
+              </div>
+              <div class="form-group">
+                <label for="log-correct">تعداد درست (اختیاری)</label>
+                <input id="log-correct" type="number" min="0" max="500" value="0" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="log-note">مبحث / فصل / یادداشت (اختیاری)</label>
+              <input id="log-note" type="text" placeholder="مثلاً: گفتار ۱ فصل قلب - مدار مهر جلسه ۴" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">ثبت در سابقه مطالعاتی</button>
+          </form>
         </div>
       </section>
 
-      <!-- پیشرفت روز -->
-      <section class="card hidden" id="progressCard">
-        <div class="progress-header">
-          <span id="studySummaryText">۰ از ۸ ساعت مطالعه انجام شده</span>
-          <span id="tasksCountText">۰ از ۰ مورد</span>
+      <!-- پنل ۲: نقشه راه و سرفصل‌ها -->
+      <section id="panel-roadmap" class="panel" aria-label="نقشه راه و بودجه‌بندی">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🗺️ بودجه‌بندی ۱۹ ماهه تا کنکور ۱۴۰۷</h2>
+          </div>
+          <div id="phases-container" class="phases-list"></div>
         </div>
-        <div class="progress-track">
-          <div class="progress-fill" id="progressFill"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">📚 پیشرفت فصول کتاب درسی و دوره‌ها</h2>
+            <span id="curriculum-total-badge" class="badge badge-teal">۰٪</span>
+          </div>
+          <p class="muted-text">برای هر فصل تیک بزن تا ببینی از کل مسیر دقیقاً کجا هستی:</p>
+          <div id="subject-tabs" class="chip-tabs"></div>
+          <div id="chapter-list" class="chapter-list"></div>
         </div>
       </section>
 
-      <!-- جدول/چک‌لیست ساعات -->
-      <section class="card" id="scheduleCard">
-        <div id="schedulePlaceholder" class="empty-state">
-          لطفاً از بالا یکی از ۵ حالت شیفت را برای این روز انتخاب کنید تا برنامه و چک‌لیست آن نمایش داده شود.
+      <!-- پنل ۳: برنامه هفتگی و شیفت بیمارستان -->
+      <section id="panel-planner" class="panel" aria-label="برنامه هفتگی">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🏥 چیدمان شیفت و برنامه هفته جاری</h2>
+            <button id="auto-plan-btn" type="button" class="mini-btn">چیدمان هوشمند</button>
+          </div>
+          <p class="muted-text">شیفت کاری هر روز را انتخاب کن؛ برنامه درسی پیشنهادی خودکار با ۲۰ ساعت هفتگی تنظیم می‌شود. روی متن برنامه هم می‌توانی مستقیم یادداشت خودت را بنویسی.</p>
+          <div id="weekly-planner-list" class="planner-list"></div>
         </div>
-        <div class="schedule-list hidden" id="scheduleList"></div>
-        <div class="note-box hidden" id="shiftNoteBox"></div>
       </section>
 
-      <!-- یادداشت روزانه -->
-      <section class="card hidden" id="noteCard">
-        <h2 class="section-title">یادداشت و گزارش مبحث امروز:</h2>
-        <textarea id="dailyNoteInput" class="daily-note-input" placeholder="مثلاً: مبحث قلب‌وعروق مرور شد، ۱۰۰ تست زده شد..."></textarea>
+      <!-- پنل ۴: آمار، تحلیل مشاور و تاریخچه -->
+      <section id="panel-analytics" class="panel" aria-label="آمار و تحلیل">
+        <div class="kpi-grid" id="analytics-kpis"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🧠 تحلیل مشاور تحصیلی</h2>
+          </div>
+          <div id="mentor-insights-list" class="insights-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">📈 سهم ساعات مطالعه به تفکیک درس</h2>
+          </div>
+          <div id="subject-stats-list" class="subject-stats-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🗂️ تاریخچه ثبت‌های مطالعاتی</h2>
+            <select id="history-filter" class="compact-select"></select>
+          </div>
+          <div id="study-history-list" class="history-list"></div>
+        </div>
+      </section>
+
+      <!-- پنل ۵: بکاپ JSON، نمرات نهایی و تنظیمات -->
+      <section id="panel-backup" class="panel" aria-label="پشتیبان‌گیری و تنظیمات">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">💾 مدیریت فایل پشتیبان (JSON)</h2>
+          </div>
+          <p class="muted-text">کل سوابق مطالعاتی، شیفت‌ها، فصل‌های تیک‌خورده و نمراتت فقط روی گوشی خودت ذخیره می‌شود. هر هفته یک خروجی JSON بگیر.</p>
+          <div class="btn-stack">
+            <button id="export-json-btn" type="button" class="btn btn-primary">⬇️ دانلود فایل سابقه مطالعاتی (JSON)</button>
+            <label class="btn btn-secondary file-label">
+              ⬆️ بازیابی از فایل JSON
+              <input id="import-json-input" type="file" accept=".json,application/json" hidden />
+            </label>
+          </div>
+          <p id="last-backup-info" class="muted-text small-margin"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🎓 کارنامه هدف ۶۰٪ امتحانات نهایی</h2>
+            <span id="nahaee-avg-badge" class="badge badge-teal">میانگین: -</span>
+          </div>
+          <p class="muted-text">مخصوص دیپلم نظام قدیم ۹۱: نمرات نهایی که در خرداد ۱۴۰۶ یا ۱۴۰۷ می‌گیری را اینجا ثبت کن.</p>
+          <div id="nahaee-scores-list" class="nahaee-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">⚙️ تنظیمات برنامه و نصب PWA</h2>
+          </div>
+          <div class="form-group">
+            <label for="weekly-target-input">هدف ساعت مطالعه هفتگی (پیشنهادی: ۱۸ تا ۲۲ ساعت)</label>
+            <div class="inline-control">
+              <input id="weekly-target-input" type="number" min="8" max="50" value="20" />
+              <button id="save-target-btn" type="button" class="btn btn-primary">ذخیره</button>
+            </div>
+          </div>
+          <div id="pwa-install-box" class="tip-box">
+            برای نصب روی <strong>Poco X3</strong>: این صفحه را در گوگل کروم باز کن، روی منوی سه‌نقطه (بالا) بزن و گزینه <strong>«Add to Home screen / نصب برنامه»</strong> را انتخاب کن.
+          </div>
+          <button id="install-pwa-btn" type="button" class="btn btn-accent btn-block" hidden>📲 نصب مستقیم برنامه روی گوشی</button>
+          <hr class="divider" />
+          <button id="reset-all-btn" type="button" class="btn btn-danger btn-block">🗑️ پاک کردن کل داده‌ها و شروع مجدد</button>
+        </div>
       </section>
     </main>
 
-    <!-- نمای سابقه و خروجی JSON -->
-    <main id="historyView" class="hidden">
-      <section class="card">
-        <h2 class="section-title">آمار کلی سابقه مطالعاتی</h2>
-        <div class="stats-grid">
-          <div class="stat-box">
-            <span class="stat-num" id="statDays">۰</span>
-            <span class="stat-label">روز ثبت‌شده</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-num" id="statStudyHours">۰</span>
-            <span class="stat-label">ساعت مطالعه انجام‌شده</span>
-          </div>
-          <div class="stat-box">
-            <span class="stat-num" id="statCompletion">۰٪</span>
-            <span class="stat-label">میانگین تحقق مطالعه</span>
-          </div>
-        </div>
-      </section>
-
-      <div class="actions-row">
-        <button class="action-btn btn-export" id="exportJsonBtn">⬇ ذخیره فایل سابقه</button>
-        <button class="action-btn btn-import" id="importJsonBtn">⬆ بازیابی فایل</button>
-        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden">
-      </div>
-
-      <section class="card">
-        <h2 class="section-title">تاریخچه روزهای ذخیره‌شده</h2>
-        <div id="historyList"></div>
-      </section>
-    </main>
+    <!-- نوار ناوبری پایین (ریسپانسیو موبایل + دسکتاپ) -->
+    <nav class="bottom-nav" aria-label="منوی اصلی">
+      <button type="button" class="nav-item active" data-target="panel-today">
+        <span class="nav-icon">🩺</span>
+        <span class="nav-label">امروز</span>
+      </button>
+      <button type="button" class="nav-item" data-target="panel-roadmap">
+        <span class="nav-icon">🗺️</span>
+        <span class="nav-label">نقشه راه</span>
+      </button>
+      <button type="button" class="nav-item" data-target="panel-planner">
+        <span class="nav-icon">📅</span>
+        <span class="nav-label">برنامه هفته</span>
+      </button>
+      <button type="button" class="nav-item" data-target="panel-analytics">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">آمار</span>
+      </button>
+      <button type="button" class="nav-item" data-target="panel-backup">
+        <span class="nav-icon">💾</span>
+        <span class="nav-label">بکاپ</span>
+      </button>
+    </nav>
   </div>
 
-  <div class="toast" id="toast">ذخیره شد</div>
-
-  <script>
-    // ثبت Service Worker برای عملکرد آفلاین و نصب PWA
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
-    }
-
-    const STORAGE_KEY = 'shift_study_planner_v1';
-
-    const SHIFTS = {
-      morning: {
-        title: 'شیفت صبح (۰۶:۳۰ تا ۱۴:۳۰)',
-        note: 'نکته: اگر مقید به اتمام دقیق در ۲۳:۰۰ هستید، شام را ۲۳:۰۰ تا ۲۳:۳۰ میل کنید و بلوک دوم را ۱۹:۰۰ تا ۲۳:۰۰ بخوانید؛ اما چیدمان فعلی به دلیل فاصله شام تا خواب اصولی‌تر است.',
-        items: [
-          { time: '۰۰:۰۰ تا ۰۶:۰۰', title: 'خواب شبانه (۶ ساعت)', isStudy: false, hours: 0 },
-          { time: '۰۶:۰۰ تا ۰۶:۳۰', title: 'بیداری و صبحانه (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۰۶:۳۰ تا ۱۴:۳۰', title: 'آماده شدن، رفت‌وآمد و شیفت صبح', isStudy: false, hours: 0 },
-          { time: '۱۴:۳۰ تا ۱۵:۰۰', title: 'ناهار و دوش سریع / تجدید قوا (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۵:۰۰ تا ۱۹:۰۰', title: 'بلوک مطالعه ۱ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۹:۰۰ تا ۱۹:۳۰', title: 'شام (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۹:۳۰ تا ۲۳:۳۰', title: 'بلوک مطالعه ۲ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۲۳:۳۰ تا ۰۰:۰۰', title: 'آماده شدن برای خواب', isStudy: false, hours: 0 }
-        ]
-      },
-      afternoon: {
-        title: 'شیفت عصر (۱۲:۳۰ تا ۲۰:۳۰)',
-        note: 'تبصره مهم: اگر فردای شیفت عصر، شیفت صبح دارید (خروج ۰۶:۳۰)، امکان بیدار ماندن تا ۰۱:۰۰ شب وجود ندارد. پس از شام ۴۵ دقیقه مرور سبک انجام دهید، ۲۲:۰۰ یا ۲۳:۰۰ بخوابید و به همان بلوک صبح اکتفا کنید.',
-        items: [
-          { time: '۰۱:۰۰ تا ۰۷:۰۰', title: 'خواب شبانه (۶ ساعت)', isStudy: false, hours: 0 },
-          { time: '۰۷:۰۰ تا ۰۷:۳۰', title: 'صبحانه (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۰۷:۳۰ تا ۱۱:۳۰', title: 'بلوک مطالعه ۱ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۱:۳۰ تا ۱۲:۰۰', title: 'ناهار (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۲:۰۰ تا ۱۲:۳۰', title: 'استراحت کوتاه و آماده شدن برای خروج', isStudy: false, hours: 0 },
-          { time: '۱۲:۳۰ تا ۲۰:۳۰', title: 'آماده شدن، رفت‌وآمد و شیفت عصر', isStudy: false, hours: 0 },
-          { time: '۲۰:۳۰ تا ۲۱:۰۰', title: 'شام (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۲۱:۰۰ تا ۰۱:۰۰', title: 'بلوک مطالعه ۲ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 }
-        ]
-      },
-      night: {
-        title: 'شیفت شب (۱۸:۳۰ تا ۰۸:۳۰ فردا)',
-        note: 'چرت ۲ ساعته عصر برای حفظ هوشیاری در طول شب بسیار حیاتی است و مانع افت تمرکز می‌شود.',
-        items: [
-          { time: '۰۱:۰۰ تا ۰۷:۰۰', title: 'خواب شبانه (۶ ساعت)', isStudy: false, hours: 0 },
-          { time: '۰۷:۰۰ تا ۰۷:۳۰', title: 'صبحانه (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۰۷:۳۰ تا ۱۱:۳۰', title: 'بلوک مطالعه ۱ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست •  ۳۰دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۱:۳۰ تا ۱۲:۰۰', title: 'ناهار (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۲:۰۰ تا ۱۶:۰۰', title: 'بلوک مطالعه ۲ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۶:۰۰ تا ۱۸:۰۰', title: 'چرت / خواب پیش از شیفت (۲ ساعت)', isStudy: false, hours: 0 },
-          { time: '۱۸:۰۰ تا ۱۸:۳۰', title: 'شام (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۸:۳۰ تا ۰۸:۳۰', title: 'آماده شدن، رفت‌وآمد و شیفت شب (تا صبح فردا)', isStudy: false, hours: 0 }
-        ]
-      },
-      post_night: {
-        title: 'روز بعد از شب‌کاری (بازگشت ۰۸:۳۰)',
-        note: 'خواب ۰۹:۰۰ تا ۱۵:۰۰ برای بازیابی جسمی پس از شب‌کاری و خواب ۰۰:۰۰ تا ۰۶:۰۰ برای تنظیم مجدد ریتم بدن است.',
-        items: [
-          { time: '۰۸:۳۰ تا ۰۹:۰۰', title: 'دوش آب گرم و صبحانه سبک (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۰۹:۰۰ تا ۱۵:۰۰', title: 'خواب و استراحت جبرانی پس از شیفت (۶ ساعت)', isStudy: false, hours: 0 },
-          { time: '۱۵:۰۰ تا ۱۵:۳۰', title: 'بیداری و ناهار (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۵:۳۰ تا ۱۹:۳۰', title: 'بلوک مطالعه ۱ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۹:۳۰ تا ۲۰:۰۰', title: 'شام (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۲۰:۰۰ تا ۰۰:۰۰', title: 'بلوک مطالعه ۲ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۰۰:۰۰ تا ۰۶:۰۰', title: 'خواب شبانه برای تنظیم ریتم بدن (۶ ساعت)', isStudy: false, hours: 0 }
-        ]
-      },
-      off_a: {
-        title: 'روز آف — حالت الف (۴ بلوک • ۱۶ ساعت مطالعه)',
-        note: 'برای جا دادن ۱۶ ساعت مطالعه با ۶ ساعت خواب، ۲ ساعت خارج از بازه ۷ تا ۲۳ استفاده شده است. اگر بازدهی بلوک چهارم افت کرد، از حالت ب استفاده کنید.',
-        items: [
-          { time: '۰۰:۳۰ تا ۰۶:۳۰', title: 'خواب شبانه (۶ ساعت)', isStudy: false, hours: 0 },
-          { time: '۰۶:۳۰ تا ۰۷:۰۰', title: 'صبحانه (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۰۷:۰۰ تا ۱۱:۰۰', title: 'بلوک مطالعه ۱ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۱:۰۰ تا ۱۱:۳۰', title: 'استراحت کوتاه / میان‌وعده (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۱:۳۰ تا ۱۵:۳۰', title: 'بلوک مطالعه ۲ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۵:۳۰ تا ۱۶:۰۰', title: 'ناهار (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۶:۰۰ تا ۲۰:۰۰', title: 'بلوک مطالعه ۳ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۲۰:۰۰ تا ۲۰:۳۰', title: 'شام (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۲۰:۳۰ تا ۰۰:۳۰', title: 'بلوک مطالعه ۴ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 }
-        ]
-      },
-      off_b: {
-        title: 'روز آف — حالت ب (۳ بلوک • ۱۲ ساعت • ۷ تا ۲۳)',
-        note: 'این حالت دقیقاً داخل بازه ۷ صبح تا ۲۳ شب بسته می‌شود و برای تثبیت مطالب بعد از هفته شیفتی بسیار پایدارتر است.',
-        items: [
-          { time: '۰۱:۰۰ تا ۰۷:۰۰', title: 'خواب شبانه (۶ ساعت)', isStudy: false, hours: 0 },
-          { time: '۰۷:۰۰ تا ۰۷:۳۰', title: 'صبحانه (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۰۷:۳۰ تا ۱۱:۳۰', title: 'بلوک مطالعه ۱ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۱:۳۰ تا ۱۲:۳۰', title: 'استراحت و ریکاوری ذهن (۱ ساعت)', isStudy: false, hours: 0 },
-          { time: '۱۲:۳۰ تا ۱۳:۰۰', title: 'ناهار (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۳:۰۰ تا ۱۷:۰۰', title: 'بلوک مطالعه ۲ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 },
-          { time: '۱۷:۰۰ تا ۱۸:۳۰', title: 'استراحت / پیاده‌روی / کارهای شخصی (۱.۵ ساعت)', isStudy: false, hours: 0 },
-          { time: '۱۸:۳۰ تا ۱۹:۰۰', title: 'شام (۳۰ دقیقه)', isStudy: false, hours: 0 },
-          { time: '۱۹:۰۰ تا ۲۳:۰۰', title: 'بلوک مطالعه ۳ (۴ ساعت یکسره)', sub: '۲ ساعت ویدئوی کلاس • ۱.۵ ساعت تست • ۳۰ دقیقه مرور و تحلیل', isStudy: true, hours: 4 }
-        ]
-      }
-    };
-
-    // وضعیت برنامه
-    let currentDate = new Date();
-    let appData = loadStorage();
-    let toastTimer = null;
-
-    function toPersianDigits(input) {
-      const persian = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
-      return String(input).replace(/\d/g, d => persian[d]);
-    }
-
-    function getLocalDateKey(dateObj) {
-      const y = dateObj.getFullYear();
-      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-      const d = String(dateObj.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
-    }
-
-    function formatJalali(dateObj) {
-      try {
-        return new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        }).format(dateObj);
-      } catch (e) {
-        return new Intl.DateTimeFormat('fa-IR', {
-          weekday: 'long',
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        }).format(dateObj);
-      }
-    }
-
-    function loadStorage() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object' && parsed.days) {
-            return parsed;
-          }
-        }
-      } catch (e) {}
-      return { days: {} };
-    }
-
-    function saveStorage() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
-      } catch (e) {
-        showToast('خطا در ذخیره‌سازی حافظه مرورگر');
-      }
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
-    }
-
-    function getOrCreateDayRecord(dateObj) {
-      const key = getLocalDateKey(dateObj);
-      if (!appData.days[key]) {
-        return null;
-      }
-      return appData.days[key];
-    }
-
-    function ensureDayRecord(dateObj) {
-      const key = getLocalDateKey(dateObj);
-      if (!appData.days[key]) {
-        appData.days[key] = {
-          dateKey: key,
-          jalaliDate: formatJalali(dateObj),
-          shift: null,
-          offMode: 'off_a',
-          checks: {},
-          note: ''
-        };
-      } else {
-        appData.days[key].jalaliDate = formatJalali(dateObj);
-      }
-      return appData.days[key];
-    }
-
-    function getActiveShiftKey(record) {
-      if (!record || !record.shift) return null;
-      if (record.shift === 'off') {
-        return record.offMode === 'off_b' ? 'off_b' : 'off_a';
-      }
-      return record.shift;
-    }
-
-    function calculateDayStats(record) {
-      const shiftKey = getActiveShiftKey(record);
-      if (!shiftKey || !SHIFTS[shiftKey]) {
-        return { plannedStudy: 0, completedStudy: 0, totalTasks: 0, doneTasks: 0 };
-      }
-      const items = SHIFTS[shiftKey].items;
-      const shiftChecks = (record.checks && record.checks[shiftKey]) || {};
-      let plannedStudy = 0;
-      let completedStudy = 0;
-      let doneTasks = 0;
-
-      items.forEach((item, idx) => {
-        const isDone = Boolean(shiftChecks[idx]);
-        if (isDone) doneTasks++;
-        if (item.isStudy) {
-          plannedStudy += item.hours;
-          if (isDone) completedStudy += item.hours;
-        }
-      });
-
-      return { plannedStudy, completedStudy, totalTasks: items.length, doneTasks };
-    }
-
-    function renderDay() {
-      const dateKey = getLocalDateKey(currentDate);
-      const todayKey = getLocalDateKey(new Date());
-      document.getElementById('jalaliDateText').textContent = formatJalali(currentDate);
-
-      const todayJump = document.getElementById('todayJumpBtn');
-      if (dateKey === todayKey) {
-        todayJump.textContent = 'امروز';
-      } else {
-        todayJump.textContent = 'کلیک برای بازگشت به امروز';
-      }
-
-      const record = getOrCreateDayRecord(currentDate);
-
-      // دکمه‌های شیفت
-      document.querySelectorAll('.shift-btn').forEach(btn => {
-        btn.classList.toggle('active', Boolean(record && record.shift === btn.dataset.shift));
-      });
-
-      // زیرحالت روز آف
-      const offModeBox = document.getElementById('offModeBox');
-      if (record && record.shift === 'off') {
-        offModeBox.classList.remove('hidden');
-        const activeOff = record.offMode === 'off_b' ? 'off_b' : 'off_a';
-        document.querySelectorAll('.off-mode-btn').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.offmode === activeOff);
-        });
-      } else {
-        offModeBox.classList.add('hidden');
-      }
-
-      const activeShiftKey = getActiveShiftKey(record);
-      const placeholder = document.getElementById('schedulePlaceholder');
-      const scheduleList = document.getElementById('scheduleList');
-      const progressCard = document.getElementById('progressCard');
-      const noteCard = document.getElementById('noteCard');
-      const shiftNoteBox = document.getElementById('shiftNoteBox');
-      const dailyNoteInput = document.getElementById('dailyNoteInput');
-
-      if (!activeShiftKey || !SHIFTS[activeShiftKey]) {
-        placeholder.classList.remove('hidden');
-        scheduleList.classList.add('hidden');
-        progressCard.classList.add('hidden');
-        noteCard.classList.add('hidden');
-        shiftNoteBox.classList.add('hidden');
-        return;
-      }
-
-      placeholder.classList.add('hidden');
-      scheduleList.classList.remove('hidden');
-      progressCard.classList.remove('hidden');
-      noteCard.classList.remove('hidden');
-
-      const shiftData = SHIFTS[activeShiftKey];
-      const shiftChecks = (record.checks && record.checks[activeShiftKey]) || {};
-
-      scheduleList.innerHTML = '';
-      shiftData.items.forEach((item, idx) => {
-        const isChecked = Boolean(shiftChecks[idx]);
-        const label = document.createElement('label');
-        label.className = 'task-item' + (item.isStudy ? ' is-study' : '') + (isChecked ? ' done' : '');
-
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.className = 'task-checkbox';
-        checkbox.checked = isChecked;
-        checkbox.addEventListener('change', () => {
-          const rec = ensureDayRecord(currentDate);
-          if (!rec.checks) rec.checks = {};
-          if (!rec.checks[activeShiftKey]) rec.checks[activeShiftKey] = {};
-          rec.checks[activeShiftKey][idx] = checkbox.checked;
-          rec.updatedAt = new Date().toISOString();
-          saveStorage();
-          renderDay();
-          showToast(checkbox.checked ? 'تیک ثبت و ذخیره شد' : 'تیک برداشته شد');
-        });
-
-        const content = document.createElement('div');
-        content.className = 'task-content';
-
-        const timeSpan = document.createElement('span');
-        timeSpan.className = 'task-time';
-        timeSpan.textContent = item.time;
-
-        const titleSpan = document.createElement('span');
-        titleSpan.className = 'task-title';
-        titleSpan.textContent = item.title;
-
-        content.appendChild(timeSpan);
-        content.appendChild(titleSpan);
-
-        if (item.sub) {
-          const subSpan = document.createElement('span');
-          subSpan.className = 'task-sub';
-          subSpan.textContent = item.sub;
-          content.appendChild(subSpan);
-        }
-
-        label.appendChild(checkbox);
-        label.appendChild(content);
-        scheduleList.appendChild(label);
-      });
-
-      if (shiftData.note) {
-        shiftNoteBox.textContent = shiftData.note;
-        shiftNoteBox.classList.remove('hidden');
-      } else {
-        shiftNoteBox.classList.add('hidden');
-      }
-
-      // به‌روزرسانی نوار پیشرفت
-      const stats = calculateDayStats(record);
-      document.getElementById('studySummaryText').textContent =
-        `${toPersianDigits(stats.completedStudy)} از ${toPersianDigits(stats.plannedStudy)} ساعت مطالعه انجام شده`;
-      document.getElementById('tasksCountText').textContent =
-        `${toPersianDigits(stats.doneTasks)} از ${toPersianDigits(stats.totalTasks)} مورد`;
-
-      const percent = stats.totalTasks > 0 ? Math.round((stats.doneTasks / stats.totalTasks) * 100) : 0;
-      document.getElementById('progressFill').style.width = `${percent}%`;
-
-      dailyNoteInput.value = record.note || '';
-    }
-
-    function renderHistory() {
-      const keys = Object.keys(appData.days)
-        .filter(k => appData.days[k] && appData.days[k].shift)
-        .sort((a, b) => b.localeCompare(a));
-
-      let totalStudyDone = 0;
-      let totalStudyPlanned = 0;
-
-      const historyList = document.getElementById('historyList');
-      historyList.innerHTML = '';
-
-      if (keys.length === 0) {
-        historyList.innerHTML = '<div class="empty-state">هنوز هیچ روزی در سابقه ثبت نشده است.</div>';
-      } else {
-        keys.forEach(key => {
-          const rec = appData.days[key];
-          const shiftKey = getActiveShiftKey(rec);
-          const shiftInfo = SHIFTS[shiftKey];
-          if (!shiftInfo) return;
-
-          const stats = calculateDayStats(rec);
-          totalStudyDone += stats.completedStudy;
-          totalStudyPlanned += stats.plannedStudy;
-
-          const card = document.createElement('div');
-          card.className = 'history-item';
-
-          const top = document.createElement('div');
-          top.className = 'history-top';
-
-          const dateSpan = document.createElement('span');
-          dateSpan.textContent = rec.jalaliDate || key;
-
-          const studyBadge = document.createElement('span');
-          studyBadge.style.color = '#0f766e';
-          studyBadge.textContent = `${toPersianDigits(stats.completedStudy)} / ${toPersianDigits(stats.plannedStudy)} ساعت`;
-
-          top.appendChild(dateSpan);
-          top.appendChild(studyBadge);
-
-          const meta = document.createElement('div');
-          meta.className = 'history-meta';
-          meta.textContent = `${shiftInfo.title} • ${toPersianDigits(stats.doneTasks)} از ${toPersianDigits(stats.totalTasks)} بخش تیک خورده`;
-
-          card.appendChild(top);
-          card.appendChild(meta);
-
-          if (rec.note && rec.note.trim()) {
-            const noteEl = document.createElement('div');
-            noteEl.className = 'history-meta';
-            noteEl.style.color = '#334155';
-            noteEl.textContent = `یادداشت: ${rec.note.trim()}`;
-            card.appendChild(noteEl);
-          }
-
-          const btns = document.createElement('div');
-          btns.className = 'history-btns';
-
-          const openBtn = document.createElement('button');
-          openBtn.className = 'small-btn';
-          openBtn.textContent = 'مشاهده / ویرایش';
-          openBtn.addEventListener('click', () => {
-            const [y, m, d] = key.split('-').map(Number);
-            currentDate = new Date(y, m - 1, d);
-            switchTab('today');
-            renderDay();
-          });
-
-          const delBtn = document.createElement('button');
-          delBtn.className = 'small-btn delete';
-          delBtn.textContent = 'حذف';
-          delBtn.addEventListener('click', () => {
-            if (confirm(`آیا سابقه روز «${rec.jalaliDate || key}» حذف شود؟`)) {
-              delete appData.days[key];
-              saveStorage();
-              renderHistory();
-              renderDay();
-              showToast('سابقه حذف شد');
-            }
-          });
-
-          btns.appendChild(openBtn);
-          btns.appendChild(delBtn);
-          card.appendChild(btns);
-          historyList.appendChild(card);
-        });
-      }
-
-      document.getElementById('statDays').textContent = toPersianDigits(keys.length);
-      document.getElementById('statStudyHours').textContent = toPersianDigits(totalStudyDone);
-      const avgPct = totalStudyPlanned > 0 ? Math.round((totalStudyDone / totalStudyPlanned) * 100) : 0;
-      document.getElementById('statCompletion').textContent = `${toPersianDigits(avgPct)}٪`;
-    }
-
-    function switchTab(tab) {
-      const todayView = document.getElementById('todayView');
-      const historyView = document.getElementById('historyView');
-      const tabTodayBtn = document.getElementById('tabTodayBtn');
-      const tabHistoryBtn = document.getElementById('tabHistoryBtn');
-
-      if (tab === 'today') {
-        todayView.classList.remove('hidden');
-        historyView.classList.add('hidden');
-        tabTodayBtn.classList.add('active');
-        tabHistoryBtn.classList.remove('active');
-      } else {
-        todayView.classList.add('hidden');
-        historyView.classList.remove('hidden');
-        tabTodayBtn.classList.remove('active');
-        tabHistoryBtn.classList.add('active');
-        renderHistory();
-      }
-    }
-
-    // رویدادهای انتخاب شیفت
-    document.querySelectorAll('.shift-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const rec = ensureDayRecord(currentDate);
-        rec.shift = btn.dataset.shift;
-        if (rec.shift === 'off' && !rec.offMode) {
-          rec.offMode = 'off_a';
-        }
-        rec.updatedAt = new Date().toISOString();
-        saveStorage();
-        renderDay();
-        showToast('شیفت این روز ذخیره شد');
-      });
-    });
-
-    document.querySelectorAll('.off-mode-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const rec = ensureDayRecord(currentDate);
-        rec.shift = 'off';
-        rec.offMode = btn.dataset.offmode;
-        rec.updatedAt = new Date().toISOString();
-        saveStorage();
-        renderDay();
-        showToast('حالت روز آف تغییر کرد');
-      });
-    });
-
-    // یادداشت روزانه
-    document.getElementById('dailyNoteInput').addEventListener('input', (e) => {
-      const rec = ensureDayRecord(currentDate);
-      rec.note = e.target.value;
-      rec.updatedAt = new Date().toISOString();
-      saveStorage();
-    });
-
-    // جابه‌جایی تاریخ
-    document.getElementById('prevDayBtn').addEventListener('click', () => {
-      currentDate.setDate(currentDate.getDate() - 1);
-      renderDay();
-    });
-
-    document.getElementById('nextDayBtn').addEventListener('click', () => {
-      currentDate.setDate(currentDate.getDate() + 1);
-      renderDay();
-    });
-
-    document.getElementById('todayJumpBtn').addEventListener('click', () => {
-      currentDate = new Date();
-      renderDay();
-      showToast('تاریخ روی امروز تنظیم شد');
-    });
-
-    // تب‌ها
-    document.getElementById('tabTodayBtn').addEventListener('click', () => switchTab('today'));
-    document.getElementById('tabHistoryBtn').addEventListener('click', () => switchTab('history'));
-
-    // خروجی JSON با جزئیات کامل سابقه
-    document.getElementById('exportJsonBtn').addEventListener('click', () => {
-      const keys = Object.keys(appData.days).sort();
-      const detailedDays = {};
-
-      keys.forEach(k => {
-        const rec = appData.days[k];
-        const shiftKey = getActiveShiftKey(rec);
-        const shiftInfo = shiftKey ? SHIFTS[shiftKey] : null;
-        const stats = calculateDayStats(rec);
-        const shiftChecks = (rec.checks && shiftKey && rec.checks[shiftKey]) || {};
-
-        detailedDays[k] = {
-          dateKey: k,
-          jalaliDate: rec.jalaliDate,
-          shift: rec.shift,
-          offMode: rec.offMode,
-          shiftTitle: shiftInfo ? shiftInfo.title : null,
-          plannedStudyHours: stats.plannedStudy,
-          completedStudyHours: stats.completedStudy,
-          note: rec.note || '',
-          checks: rec.checks || {},
-          tasks: shiftInfo ? shiftInfo.items.map((item, idx) => ({
-            time: item.time,
-            title: item.title,
-            isStudy: item.isStudy,
-            studyHours: item.hours,
-            completed: Boolean(shiftChecks[idx])
-          })) : []
-        };
-      });
-
-      const exportPayload = {
-        app: 'ShiftStudyPlannerPWA',
-        exportedAt: new Date().toISOString(),
-        exportedAtJalali: formatJalali(new Date()),
-        days: detailedDays
-      };
-
-      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `study-history-${getLocalDateKey(new Date())}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast('فایل سابقه JSON دانلود شد');
-    });
-
-    // بازیابی از فایل JSON
-    document.getElementById('importJsonBtn').addEventListener('click', () => {
-      document.getElementById('importFileInput').click();
-    });
-
-    document.getElementById('importFileInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        try {
-          const parsed = JSON.parse(ev.target.result);
-          if (!parsed || !parsed.days || typeof parsed.days !== 'object') {
-            throw new Error('فرمت فایل معتبر نیست');
-          }
-          Object.keys(parsed.days).forEach(k => {
-            const d = parsed.days[k];
-            if (d && typeof d === 'object') {
-              appData.days[k] = {
-                dateKey: k,
-                jalaliDate: d.jalaliDate || k,
-                shift: d.shift || null,
-                offMode: d.offMode || 'off_a',
-                checks: d.checks || {},
-                note: d.note || ''
-              };
-            }
-          });
-          saveStorage();
-          renderHistory();
-          renderDay();
-          showToast('سابقه با موفقیت بازیابی شد');
-        } catch (err) {
-          alert('خطا: فایل انتخاب‌شده معتبر نیست.');
-        }
-        e.target.value = '';
-      };
-      reader.readAsText(file, 'UTF-8');
-    });
-
-    // اگر اپلیکیشن تا فردا باز بماند، با برگشتن به صفحه تاریخ چک شود
-    let lastOpenedKey = getLocalDateKey(new Date());
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
-        const nowKey = getLocalDateKey(new Date());
-        if (nowKey !== lastOpenedKey) {
-          lastOpenedKey = nowKey;
-          currentDate = new Date();
-          renderDay();
-        }
-      }
-    });
-
-    // اجرای اولیه
-    renderDay();
-  </script>
+  <!-- پیام شناور (Toast) -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./jalali.js"></script>
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
