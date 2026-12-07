@@ -89,7 +89,6 @@ button, input, select, textarea {
   padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + 16px);
 }
 
-/* هدر بالا */
 .top-bar {
   position: sticky;
   top: 0;
@@ -162,7 +161,6 @@ button, input, select, textarea {
   place-items: center;
 }
 
-/* محتوا و پنل‌ها */
 .main-content {
   padding: 14px;
   flex: 1;
@@ -218,7 +216,6 @@ button, input, select, textarea {
   margin-bottom: 0;
 }
 
-/* شمارش معکوس */
 .countdown-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -247,7 +244,6 @@ button, input, select, textarea {
   color: var(--text-muted);
 }
 
-/* نشانگرها */
 .badge {
   font-size: 0.75rem;
   font-weight: 700;
@@ -261,7 +257,7 @@ button, input, select, textarea {
 .badge-warn { background: var(--warning-soft); color: var(--warning); }
 .badge-accent { background: var(--accent-soft); color: var(--accent); }
 
-/* انتخاب شیفت امروز */
+/* ۵ دکمه شیفت: روی موبایل ۲+۲+۱ تمام‌عرض مرتب */
 .shift-selector {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -282,12 +278,16 @@ button, input, select, textarea {
   transition: 0.15s ease;
 }
 
+.shift-btn:last-child {
+  grid-column: 1 / -1;
+}
+
 .shift-btn strong {
-  font-size: 0.86rem;
+  font-size: 0.82rem;
 }
 
 .shift-btn span {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 
@@ -305,7 +305,6 @@ button, input, select, textarea {
   line-height: 1.7;
 }
 
-/* نوار پیشرفت */
 .progress-track {
   width: 100%;
   height: 12px;
@@ -331,7 +330,6 @@ button, input, select, textarea {
   color: var(--text-muted);
 }
 
-/* تایمر */
 .timer-mode-switch {
   display: flex;
   gap: 6px;
@@ -374,7 +372,6 @@ body.dark .mini-btn.active {
   justify-content: center;
 }
 
-/* دکمه‌ها و فرم‌ها */
 .btn {
   border: none;
   border-radius: 12px;
@@ -462,7 +459,6 @@ body.dark .btn-primary { color: #0b1120; }
   flex: 1;
 }
 
-/* نقشه راه و فازها */
 .phases-list {
   display: flex;
   flex-direction: column;
@@ -523,7 +519,6 @@ body.dark .btn-primary { color: #0b1120; }
   color: var(--text-muted);
 }
 
-/* چیپ درس‌ها و لیست فصل‌ها */
 .chip-tabs {
   display: flex;
   gap: 6px;
@@ -607,11 +602,23 @@ body.dark .chip-tab.active {
   font-weight: 700;
 }
 
-/* برنامه هفتگی */
 .planner-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.planner-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  flex-wrap: wrap;
 }
 
 .planner-day {
@@ -632,16 +639,18 @@ body.dark .chip-tab.active {
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
+  flex-wrap: wrap;
 }
 
 .planner-day-top select {
   width: auto;
+  max-width: 100%;
   min-height: 36px;
   padding: 4px 8px;
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 
 .planner-note-input {
@@ -650,7 +659,6 @@ body.dark .chip-tab.active {
   font-size: 0.82rem;
 }
 
-/* آمار و تاریخچه */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -732,7 +740,6 @@ body.dark .chip-tab.active {
   font-size: 0.75rem;
 }
 
-/* نمرات نهایی */
 .nahaee-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -770,7 +777,6 @@ body.dark .chip-tab.active {
   margin: 14px 0;
 }
 
-/* نوار ناوبری پایین */
 .bottom-nav {
   position: fixed;
   bottom: 0;
@@ -807,7 +813,6 @@ body.dark .chip-tab.active {
   font-weight: 700;
 }
 
-/* توست */
 .toast {
   position: fixed;
   bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + 14px);
@@ -833,9 +838,9 @@ body.dark .chip-tab.active {
   transform: translateX(-50%) translateY(0);
 }
 
-/* ریسپانسیو تبلت و دسکتاپ */
 @media (min-width: 700px) {
-  .shift-selector { grid-template-columns: repeat(4, 1fr); }
+  .shift-selector { grid-template-columns: repeat(3, 1fr); }
+  .shift-btn:last-child { grid-column: auto; }
   .kpi-grid { grid-template-columns: repeat(4, 1fr); }
   .nahaee-grid { grid-template-columns: repeat(2, 1fr); }
   .bottom-nav {
@@ -846,7 +851,6 @@ body.dark .chip-tab.active {
   }
 }
 
-/* ریسپانسیو صفحه‌های خیلی کوچک */
 @media (max-width: 360px) {
   .form-row-2 { grid-template-columns: 1fr; }
   .chapter-stages { grid-template-columns: repeat(2, 1fr); }

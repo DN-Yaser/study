@@ -13,18 +13,17 @@
     theme: 'light',
     weeklyTargetHours: 20,
     logs: [],
-    chapters: {}, // { chapterId: { video: bool, test_m3: bool, test_full: bool, nahaee: bool } }
-    milestones: {}, // { milestoneId: bool }
-    dailyShifts: {}, // { '1405/09/16': 'work' | 'after_night' | 'off_full' | 'rest' }
-    dailyPlans: {}, // { '1405/09/16': 'متن برنامه روز' }
-    nahaeeScores: {}, // { examId: number }
+    chapters: {},
+    milestones: {},
+    dailyShifts: {},
+    dailyPlans: {},
+    nahaeeScores: {},
     lastBackupAt: null
   };
 
   let state = loadState();
   let activeSubjectTab = 'zist';
   let timerState = loadTimerState();
-  let timerInterval = null;
   let deferredInstallPrompt = null;
 
   function loadState() {
@@ -32,13 +31,18 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return structuredCloneSafe(DEFAULT_STATE);
       const parsed = JSON.parse(raw);
+      const legacyMap = { work: 'morning', rest: 'off_full' };
+      const shifts = parsed.dailyShifts || {};
+      Object.keys(shifts).forEach((k) => {
+        if (legacyMap[shifts[k]]) shifts[k] = legacyMap[shifts[k]];
+      });
       return {
         ...structuredCloneSafe(DEFAULT_STATE),
         ...parsed,
         logs: Array.isArray(parsed.logs) ? parsed.logs : [],
         chapters: parsed.chapters || {},
         milestones: parsed.milestones || {},
-        dailyShifts: parsed.dailyShifts || {},
+        dailyShifts: shifts,
         dailyPlans: parsed.dailyPlans || {},
         nahaeeScores: parsed.nahaeeScores || {}
       };
@@ -69,7 +73,7 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
   function getCurrentPhase(todayJ) {
@@ -84,7 +88,21 @@
     return { index: 4, phase: PHASES[3] };
   }
 
-  // ثبت سرویس ورکر و نصب PWA
+  function getYesterdayISO(date = new Date()) {
+    const y = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
+    return formatJalaliISO(gregorianToJalali(y));
+  }
+
+  function resolveShiftForDay(iso, prevDayIso, weekdayIndex) {
+    if (state.dailyShifts[iso] && SHIFT_TYPES[state.dailyShifts[iso]]) {
+      return state.dailyShifts[iso];
+    }
+    if (prevDayIso && state.dailyShifts[prevDayIso] === 'night') {
+      return 'after_night';
+    }
+    return weekdayIndex === 6 ? 'off_full' : 'morning';
+  }
+
   function initPWA() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -107,7 +125,6 @@
     }
   }
 
-  // تم شب و روز
   function applyTheme() {
     const isDark = state.theme === 'dark';
     document.body.classList.toggle('dark', isDark);
@@ -115,7 +132,6 @@
     if (btn) btn.textContent = isDark ? '☀️' : '🌙';
   }
 
-  // ناوبری بین ۵ پنل
   function initNavigation() {
     const navButtons = document.querySelectorAll('.bottom-nav .nav-item');
     const panels = document.querySelectorAll('.panel');
@@ -132,7 +148,6 @@
     });
   }
 
-  // هدر و شمارش معکوس
   function renderHeaderAndCountdowns() {
     const now = new Date();
     const todayJ = gregorianToJalali(now);
@@ -167,27 +182,35 @@
     }
   }
 
-  // وضعیت شیفت امروز و پیشرفت هفته
   function renderTodayShiftAndWeekly() {
     const now = new Date();
     const todayJ = gregorianToJalali(now);
     const todayISO = formatJalaliISO(todayJ);
-    const currentShift = state.dailyShifts[todayISO] || 'work';
+    const yesterdayISO = getYesterdayISO(now);
     const weekDates = getWeekDatesJalali(now);
     const todayInfo = weekDates.find((d) => d.isToday);
+    const currentShift = resolveShiftForDay(todayISO, yesterdayISO, todayInfo ? todayInfo.weekdayIndex : 0);
+
     document.getElementById('today-weekday-badge').textContent = todayInfo ? todayInfo.display : 'امروز';
 
     const selector = document.getElementById('today-shift-selector');
     selector.innerHTML = Object.values(SHIFT_TYPES).map((s) => `
       <button type="button" class="shift-btn ${s.id === currentShift ? 'active' : ''}" data-shift="${s.id}">
         <strong>${s.title}</strong>
-        <span>هدف: ${s.shortTarget}</span>
+        <span>⏱ ${s.studyWindow}</span>
       </button>
     `).join('');
 
     selector.querySelectorAll('.shift-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        state.dailyShifts[todayISO] = btn.dataset.shift;
+        const chosen = btn.dataset.shift;
+        state.dailyShifts[todayISO] = chosen;
+        if (chosen === 'night') {
+          const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+          const tomorrowISO = formatJalaliISO(gregorianToJalali(tomorrow));
+          state.dailyShifts[tomorrowISO] = 'after_night';
+          showToast('شیفت امشب ثبت شد و فردا خودکار «استراحت بعد شبکاری» شد 🛌');
+        }
         saveState();
         renderTodayShiftAndWeekly();
         renderPlanner();
@@ -197,11 +220,11 @@
     const shiftObj = SHIFT_TYPES[currentShift];
     const customPlan = state.dailyPlans[todayISO];
     document.getElementById('shift-mentor-tip').innerHTML = `
+      <strong>⏰ پنجره طلایی مطالعه: ${escapeHtml(shiftObj.studyWindow)}</strong> (هدف: ${escapeHtml(shiftObj.shortTarget)})<br>
       <strong>پیشنهاد امروز:</strong> ${escapeHtml(customPlan || shiftObj.defaultPlan)}<br>
       <span style="color: var(--text-muted)">💡 ${escapeHtml(shiftObj.tip)}</span>
     `;
 
-    // محاسبه پیشرفت هفته جاری
     const weekSet = new Set(weekDates.map((w) => w.iso));
     let weekMinutes = 0;
     let videoMinutes = 0;
@@ -232,7 +255,6 @@
     `;
   }
 
-  // تایمر پایدار (حتی در صورت قفل شدن گوشی)
   function loadTimerState() {
     try {
       const raw = localStorage.getItem(TIMER_KEY);
@@ -331,10 +353,9 @@
     });
 
     updateTimerUI();
-    timerInterval = setInterval(updateTimerUI, 1000);
+    setInterval(updateTimerUI, 1000);
   }
 
-  // فرم ثبت مطالعه
   function initLogForm() {
     const select = document.getElementById('log-subject');
     select.innerHTML = SUBJECTS.map(
@@ -355,7 +376,7 @@
       const note = document.getElementById('log-note').value.trim();
 
       if (!parsedDate || parsedDate.jm < 1 || parsedDate.jm > 12 || parsedDate.jd < 1 || parsedDate.jd > 31) {
-        showToast('فرمت تاریخ شمسی معتبر نیست (مثال: ۱۴۰۵/۰۹/۱۶)');
+        showToast('فرمت تاریخ شمسی معتبر نیست (مثال: ۱۴۰۵/۰۹/۱۷)');
         return;
       }
       if (!minutes || minutes < 1) {
@@ -390,7 +411,6 @@
     });
   }
 
-  // پنل نقشه راه و سرفصل‌ها
   function renderRoadmap() {
     const todayJ = gregorianToJalali(new Date());
     const { phase: currentPhase } = getCurrentPhase(todayJ);
@@ -430,7 +450,6 @@
       });
     });
 
-    // محاسبه درصد کل سرفصل‌ها
     let totalChecks = 0;
     let doneChecks = 0;
     Object.values(CURRICULUM).forEach((chapters) => {
@@ -501,14 +520,17 @@
     });
   }
 
-  // پنل برنامه هفتگی
   function renderPlanner() {
-    const weekDates = getWeekDatesJalali(new Date());
+    const now = new Date();
+    const weekDates = getWeekDatesJalali(now);
     const listEl = document.getElementById('weekly-planner-list');
+    let plannedHoursSum = 0;
 
-    listEl.innerHTML = weekDates.map((day) => {
-      const shiftId = state.dailyShifts[day.iso] || (day.weekdayIndex === 6 ? 'rest' : 'work');
+    const daysHtml = weekDates.map((day, idx) => {
+      const prevIso = idx > 0 ? weekDates[idx - 1].iso : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
+      const shiftId = resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
       const shiftObj = SHIFT_TYPES[shiftId];
+      plannedHoursSum += shiftObj.avgHours;
       const planText = state.dailyPlans[day.iso] ?? shiftObj.defaultPlan;
 
       return `
@@ -517,9 +539,9 @@
             <div>
               <strong>${day.display}</strong>
               ${day.isToday ? '<span class="badge badge-teal">امروز</span>' : ''}
-              <div class="history-meta">هدف: ${shiftObj.shortTarget}</div>
+              <div class="history-meta">⏰ ${shiftObj.studyWindow} • ${shiftObj.shortTarget}</div>
             </div>
-            <select data-plan-shift="${day.iso}">
+            <select data-plan-shift="${day.iso}" data-day-idx="${idx}">
               ${Object.values(SHIFT_TYPES).map((s) =>
                 `<option value="${s.id}" ${s.id === shiftId ? 'selected' : ''}>${s.title}</option>`
               ).join('')}
@@ -531,11 +553,32 @@
       `;
     }).join('');
 
+    const roundedSum = plannedHoursSum.toFixed(1).replace(/\.0$/, '');
+    const targetH = Number(state.weeklyTargetHours) || 20;
+    const summaryClass = plannedHoursSum >= targetH - 2 ? 'badge-teal' : 'badge-warn';
+
+    listEl.innerHTML = `
+      <div class="planner-summary-bar">
+        <span>جمع ساعات پیش‌بینی‌شده با این شیفت‌ها:</span>
+        <span class="badge ${summaryClass}">${toPersianDigits(roundedSum)} ساعت (هدف: ${toPersianDigits(targetH)})</span>
+      </div>
+      ${daysHtml}
+    `;
+
     listEl.querySelectorAll('select[data-plan-shift]').forEach((sel) => {
       sel.addEventListener('change', () => {
         const iso = sel.dataset.planShift;
-        state.dailyShifts[iso] = sel.value;
-        state.dailyPlans[iso] = SHIFT_TYPES[sel.value].defaultPlan;
+        const idx = Number(sel.dataset.dayIdx);
+        const chosen = sel.value;
+        state.dailyShifts[iso] = chosen;
+        state.dailyPlans[iso] = SHIFT_TYPES[chosen].defaultPlan;
+
+        if (chosen === 'night' && idx < 6) {
+          const nextIso = weekDates[idx + 1].iso;
+          state.dailyShifts[nextIso] = 'after_night';
+          state.dailyPlans[nextIso] = SHIFT_TYPES.after_night.defaultPlan;
+          showToast('چون شبکاری انتخاب شد، روز بعد خودکار «بعد شبکاری» تنظیم شد 🛌');
+        }
         saveState();
         renderPlanner();
         renderTodayShiftAndWeekly();
@@ -554,34 +597,49 @@
     });
   }
 
+  function getPersianSaturdayOffset(date) {
+    return (date.getDay() + 1) % 7;
+  }
+
   function autoPlanCurrentWeek() {
-    const weekDates = getWeekDatesJalali(new Date());
-    const todayJ = gregorianToJalali(new Date());
+    const now = new Date();
+    const weekDates = getWeekDatesJalali(now);
+    const todayJ = gregorianToJalali(now);
     const { index: phaseIdx } = getCurrentPhase(todayJ);
-    const subjCycle = phaseIdx === 1
-      ? ['زیست (عظیمی)', 'شیمی (فراهانی)', 'فیزیک (یحیوی)', 'ریاضی (کرمی)']
-      : ['زیست + عمومی نهایی', 'شیمی + ادبیات نهایی', 'فیزیک + عربی نهایی', 'ریاضی + دینی نهایی'];
+
+    const heavySubjs = phaseIdx === 1
+      ? ['ریاضی (معین کرمی)', 'فیزیک (یحیوی)', 'شیمی (فراهانی)', 'زیست (عظیمی)']
+      : ['ریاضی + تست زمان‌دار', 'فیزیک + تست زمان‌دار', 'شیمی + تشریحی', 'زیست + مرور نهایی'];
+
+    const lightSubjs = phaseIdx === 1
+      ? ['زیست (مدار مهر عظیمی)', 'شیمی (مهر فراهانی)', 'فیزیک (یحیوی)', 'نکات و تست ریاضی']
+      : ['ادبیات نهایی', 'عربی نهایی', 'دینی نهایی', 'سلامت/هویت و زبان'];
 
     weekDates.forEach((day, idx) => {
-      const shiftId = state.dailyShifts[day.iso] || (day.weekdayIndex === 6 ? 'rest' : 'work');
-      const sName = subjCycle[idx % subjCycle.length];
-      if (shiftId === 'work') {
-        state.dailyPlans[day.iso] = `بعد از شیفت: ۱.۵ ساعت فیلمِ ${sName} روی دور تند ۱.۲۵x + حاشیه‌نویسی جزوه`;
+      const prevIso = idx > 0 ? weekDates[idx - 1].iso : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
+      const shiftId = resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
+      const heavy = heavySubjs[idx % heavySubjs.length];
+      const light = lightSubjs[idx % lightSubjs.length];
+
+      if (shiftId === 'morning') {
+        state.dailyPlans[day.iso] = `۱۶:۰۰ تا ۱۸:۳۰: ۱.۵ ساعت فیلمِ ${light} (دور تند ۱.۲۵x) + ۴۵ دقیقه مرور جزوه`;
+      } else if (shiftId === 'evening') {
+        state.dailyPlans[day.iso] = `۸:۳۰ تا ۱۱:۳۰ صبح: ۱.۵ ساعت فیلمِ ${heavy} + ۱ ساعت تست آموزشی همان مبحث`;
+      } else if (shiftId === 'night') {
+        state.dailyPlans[day.iso] = `۹:۳۰ تا ۱۶:۰۰: ۲ ساعت فیلم ${heavy} + ۱.۵ ساعت تست مضرب ۳ | چرت ۱۶ تا ۱۷:۳۰`;
       } else if (shiftId === 'after_night') {
-        state.dailyPlans[day.iso] = `خواب تا ظهر؛ عصر: ۲.۵ ساعت تست مضرب ۳ و مرور کتاب درسیِ ${sName}`;
-      } else if (shiftId === 'off_full') {
-        state.dailyPlans[day.iso] = `صبح: ۲.۵ ساعت فیلم و تمرین ${sName} | عصر: ۲ ساعت تست مروری زیست و شیمی`;
+        state.dailyPlans[day.iso] = `خواب تا ۱۴:۳۰ | ۱۶:۳۰ تا ۱۹:۰۰: فقط تست مضرب ۳ و مرورِ ${light} (یادگیری سنگین ممنوع)`;
       } else {
-        state.dailyPlans[day.iso] = `صبح: ۱.۵ ساعت مرور هایلایت‌های هفته | عصر: استراحت کامل و وقت خانواده`;
+        state.dailyPlans[day.iso] = `صبح ۹ تا ۱۱:۳۰: ${heavy} و تست | عصر ۱۶:۳۰ تا ۱۹: تست مروری ${light} | شب: خانواده`;
       }
     });
+
     saveState();
     renderPlanner();
     renderTodayShiftAndWeekly();
-    showToast('برنامه هوشمند هفته بر اساس شیفت‌هایت چیده شد ✨');
+    showToast('برنامه هفتگی دقیقاً روی ساعات شیفت‌هایت چیده شد ✨');
   }
 
-  // پنل آمار و تحلیل مشاور
   function renderAnalytics() {
     let totalMins = 0;
     let totalTests = 0;
@@ -624,7 +682,6 @@
       </div>
     `;
 
-    // تحلیل‌های مشاور هوشمند
     const insights = [];
     if (totalMins === 0) {
       insights.push({
@@ -635,7 +692,7 @@
       if (videoRatio > 58) {
         insights.push({
           cls: 'warn',
-          text: `هشدار تله فیلم‌بینی: ${toPersianDigits(videoRatio)}٪ وقتت صرف دیدن فیلم شده! نسبت طلایی ۱ به ۱ است؛ فردا در تایم آف حتماً روی تست‌های مضرب ۳ تمرکز کن.`
+          text: `هشدار تله فیلم‌بینی: ${toPersianDigits(videoRatio)}٪ وقتت صرف دیدن فیلم شده! از روزهای شیفت عصر و آف‌ کامل بیشتر برای تست‌های مضرب ۳ استفاده کن.`
         });
       } else {
         insights.push({
@@ -654,7 +711,6 @@
       <div class="insight-item ${i.cls}">${i.text}</div>
     `).join('');
 
-    // سهم هر درس
     const maxSubjMins = Math.max(60, ...Object.values(bySubject));
     document.getElementById('subject-stats-list').innerHTML = SUBJECTS.map((s) => {
       const m = bySubject[s.id] || 0;
@@ -672,7 +728,6 @@
       `;
     }).join('');
 
-    // فیلتر تاریخچه
     const filterEl = document.getElementById('history-filter');
     const prevFilter = filterEl.value || 'all';
     filterEl.innerHTML = `<option value="all">همه درس‌ها</option>` +
@@ -728,7 +783,6 @@
     });
   }
 
-  // پنل بکاپ، نمرات نهایی و تنظیمات
   function renderBackupAndSettings() {
     document.getElementById('weekly-target-input').value = state.weeklyTargetHours;
     const infoEl = document.getElementById('last-backup-info');
@@ -736,7 +790,6 @@
       ? `آخرین خروجی بکاپ: ${state.lastBackupAt}`
       : 'هنوز خروجی JSON نگرفته‌ای.';
 
-    // رندر لیست نمرات نهایی
     const nahaeeEl = document.getElementById('nahaee-scores-list');
     nahaeeEl.innerHTML = NAHAEE_EXAMS.map((ex) => {
       const val = state.nahaeeScores[ex.id] ?? '';
@@ -786,6 +839,7 @@
       state.weeklyTargetHours = val;
       saveState();
       renderTodayShiftAndWeekly();
+      renderPlanner();
       showToast(`هدف هفتگی روی ${toPersianDigits(val)} ساعت تنظیم شد.`);
     });
 
@@ -795,7 +849,7 @@
       saveState();
       const payload = {
         app: 'MedPath-1407-PWA',
-        version: 1,
+        version: 2,
         exportedAtJalali: state.lastBackupAt,
         exportedAtISO: new Date().toISOString(),
         data: state
