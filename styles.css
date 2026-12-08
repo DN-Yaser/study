@@ -855,3 +855,20 @@ body.dark .chip-tab.active {
   .form-row-2 { grid-template-columns: 1fr; }
   .chapter-stages { grid-template-columns: repeat(2, 1fr); }
 }
+/* ===== جلسه‌ها ===== */
+.chip-wrap { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.sess-chip { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: right;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); border-right: 4px solid var(--c, var(--primary));
+  background: var(--surface-alt); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.sess-chip small { color: var(--text-muted); white-space: nowrap; }
+.sess-chip.done { opacity: .6; text-decoration: line-through; background: var(--primary-soft); }
+.sess-range { color: var(--text-muted); font-weight: 400; }
+.sess-grid-head { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 8px; }
+.sess-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; margin-bottom: 14px; }
+.sess-cell { height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.sess-cell.done { background: var(--c, var(--primary)); border-color: var(--c, var(--primary)); color: #fff; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 14px; background: var(--surface-alt); }
+.seg-btn { padding: 11px 8px; border: 0; border-radius: 11px; background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
+.seg-btn.active { background: var(--primary); color: #fff; box-shadow: var(--shadow); }
+.inline-pair { display: flex; gap: 6px; } .inline-pair input { width: 64px; }
+#final-date-input { direction: ltr; text-align: center; }
