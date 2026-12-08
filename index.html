@@ -29,11 +29,10 @@
     </header>
 
     <main class="main-content">
-      <!-- پنل ۱: امروز و مأموریت زنده -->
+      <!-- پنل ۱: امروز (تک‌مرجع و بدون ورود دستی) -->
       <section id="panel-today" class="panel active" aria-label="داشبورد امروز">
         <div class="countdown-grid" id="countdown-cards"></div>
 
-        <!-- انتخاب شیفت امروز -->
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">🩺 شیفت امروز من چیه؟</h2>
@@ -43,7 +42,24 @@
           <div id="shift-mentor-tip" class="tip-box"></div>
         </div>
 
-        <!-- کارت مأموریت زنده از نقشه راه و برنامه هفتگی -->
+        <!-- تایمر متصل به مأموریت امروز -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">⏱️ تایمر مأموریت امروز</h2>
+            <div class="timer-mode-switch">
+              <button type="button" class="mini-btn active" data-timer-mode="stopwatch">کرنومتر</button>
+              <button type="button" class="mini-btn" data-timer-mode="pomodoro">۲۵ دقیقه‌ای</button>
+            </div>
+          </div>
+          <div class="timer-display" id="timer-display">۰۰:۰۰:۰۰</div>
+          <div class="timer-controls">
+            <button id="timer-start-btn" type="button" class="btn btn-primary">شروع</button>
+            <button id="timer-pause-btn" type="button" class="btn btn-secondary" hidden>توقف</button>
+            <button id="timer-reset-btn" type="button" class="btn btn-ghost">صفر کردن</button>
+          </div>
+        </div>
+
+        <!-- کارت مأموریت واحد (Single Source of Truth) -->
         <div class="card mission-card" id="today-mission-card"></div>
 
         <!-- پیشرفت هفته جاری -->
@@ -58,30 +74,10 @@
           <div class="split-metrics" id="weekly-split-metrics"></div>
         </div>
 
-        <!-- تایمر ضدزدگی -->
-        <div class="card">
-          <div class="card-header">
-            <h2 class="card-title">⏱️ تایمر مطالعه (ضدزدگی)</h2>
-            <div class="timer-mode-switch">
-              <button type="button" class="mini-btn active" data-timer-mode="stopwatch">کرنومتر</button>
-              <button type="button" class="mini-btn" data-timer-mode="pomodoro">۲۵ دقیقه‌ای</button>
-            </div>
-          </div>
-          <div class="timer-display" id="timer-display">۰۰:۰۰:۰۰</div>
-          <div class="timer-controls">
-            <button id="timer-start-btn" type="button" class="btn btn-primary">شروع مطالعه</button>
-            <button id="timer-pause-btn" type="button" class="btn btn-secondary" hidden>توقف</button>
-            <button id="timer-save-btn" type="button" class="btn btn-accent" hidden>ثبت این زمان</button>
-            <button id="timer-reset-btn" type="button" class="btn btn-ghost">صفر کردن</button>
-          </div>
-        </div>
-
-        <!-- ثبت کامل سابقه مطالعاتی -->
-        <div class="card">
-          <div class="card-header">
-            <h2 class="card-title">📝 ثبت دقیق مطالعه و تست (سینک با نقشه راه)</h2>
-          </div>
-          <form id="study-log-form" class="form-grid">
+        <!-- کشوی بسته ثبت متفرقه (فقط در صورت نیاز اضطراری) -->
+        <details class="card extra-log-details" id="extra-log-details">
+          <summary class="extra-log-summary">➕ ثبت مطالعه متفرقه یا روزهای قبل (اختیاری)</summary>
+          <form id="study-log-form" class="form-grid" style="margin-top: 12px;">
             <div class="form-group">
               <label for="log-subject">درس و استاد</label>
               <select id="log-subject" required></select>
@@ -90,21 +86,21 @@
               <div class="form-group">
                 <label for="log-type">نوع فعالیت</label>
                 <select id="log-type" required>
-                  <option value="video">🎬 دیدن فیلم (دور تند ۱.۲۵ تا ۱.۵)</option>
-                  <option value="test_m3">🧩 تست مضرب ۳ و مرور کتاب</option>
+                  <option value="video">🎬 دیدن فیلم</option>
+                  <option value="test_m3">🧩 تست مضرب ۳ و مرور</option>
                   <option value="test_full">⚡ تست کامل / زمان‌دار</option>
-                  <option value="nahaee">✍️ تشریحی و امتحان نهایی</option>
-                  <option value="review">🔁 مرور جزوه و کتاب درسی</option>
+                  <option value="nahaee">✍️ تشریحی نهایی</option>
+                  <option value="review">🔁 مرور جزوه و کتاب</option>
                 </select>
               </div>
               <div class="form-group">
-                <label for="log-session-num">شماره جلسه (اختیاری)</label>
+                <label for="log-session-num">شماره جلسه</label>
                 <input id="log-session-num" type="number" min="0" max="100" placeholder="مثلاً ۱" />
               </div>
             </div>
             <label class="sync-checkbox-row">
               <input id="log-session-sync" type="checkbox" checked />
-              <span>این جلسه را در «نقشه راه» تیک بزن (اگر پارت ۱ از ۲ است تیک را بردار)</span>
+              <span>این جلسه را در «نقشه راه» هم تیک بزن</span>
             </label>
             <div class="form-row-2">
               <div class="form-group">
@@ -113,31 +109,30 @@
               </div>
               <div class="form-group">
                 <label for="log-date">تاریخ شمسی</label>
-                <input id="log-date" type="text" placeholder="۱۴۰۵/۰۹/۱۷" required />
+                <input id="log-date" type="text" placeholder="۱۴۰۵/۰۹/۱۸" required />
               </div>
             </div>
             <div class="form-row-2">
               <div class="form-group">
-                <label for="log-tests">تعداد تست (اختیاری)</label>
+                <label for="log-tests">تعداد تست</label>
                 <input id="log-tests" type="number" min="0" max="500" value="0" />
               </div>
               <div class="form-group">
-                <label for="log-correct">تعداد درست (اختیاری)</label>
+                <label for="log-correct">تعداد درست</label>
                 <input id="log-correct" type="number" min="0" max="500" value="0" />
               </div>
             </div>
             <div class="form-group">
-              <label for="log-note">مبحث / فصل / یادداشت (اختیاری)</label>
-              <input id="log-note" type="text" placeholder="مثلاً: گفتار ۱ فصل قلب - فصل ۳ دهم" />
+              <label for="log-note">یادداشت (اختیاری)</label>
+              <input id="log-note" type="text" placeholder="مثلاً: مطالعه جبرانی" />
             </div>
-            <button type="submit" class="btn btn-primary btn-block">ثبت در سابقه مطالعاتی</button>
+            <button type="submit" class="btn btn-secondary btn-block">ثبت متفرقه</button>
           </form>
-        </div>
+        </details>
       </section>
 
       <!-- پنل ۲: نقشه راه (مرجع اصلی کل برنامه) -->
       <section id="panel-roadmap" class="panel" aria-label="نقشه راه و بودجه‌بندی">
-        <!-- کارت انتخاب حالت آمادگی نهایی ۱۴۰۶ vs ۱۴۰۷ + وضعیت آمادگی کتاب‌ها -->
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">🎓 استراتژی امتحانات نهایی (۱۴۰۶ یا ۱۴۰۷)</h2>
@@ -151,7 +146,6 @@
           <div id="book-readiness-summary" class="book-readiness-wrap"></div>
         </div>
 
-        <!-- بودجه‌بندی ۴ فاز -->
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">🗺️ بودجه‌بندی ۱۹ ماهه تا کنکور ۱۴۰۷</h2>
@@ -159,7 +153,6 @@
           <div id="phases-container" class="phases-list"></div>
         </div>
 
-        <!-- پیگیری جلسات و فصول -->
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">🎯 مرجع جلسات اساتید و فصول کتاب درسی</h2>

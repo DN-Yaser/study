@@ -296,12 +296,13 @@
           sessionNum: sessNum,
           syncPart: 'test',
           logType: 'test_m3',
+          askTests: true,
           defaultMinutes: 90,
           actionBadge: '🧩 تست و مرور (بعد شبکاری)',
           headline: `${activeSubjLabel} — جلسه ${toPersianDigits(sessNum)} از ${toPersianDigits(stats.total)}`,
           topicText: ch ? `مبحث/فصل در نوبت کتاب: ${ch.name}` : 'تست مضرب ۳ و مرور نکات جزوه این جلسه',
-          instruction: `خواب تا ۱۴:۳۰ | ساعت ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(sessNum)} را دیده‌ای؛ الان فقط تست مضرب ۳ و کتاب درسی‌اش را ببند. تا تیک نزنی جلسه بعدی باز نمی‌شود.`,
-          canQuickComplete: true
+          instruction: `خواب تا ۱۴:۳۰ | ساعت ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(sessNum)} را دیده‌ای؛ الان فقط تست مضرب ۳ و کتاب درسی‌اش را ببند. تا ثبت نکنی جلسه بعدی باز نمی‌شود.`,
+          canSyncSession: true
         };
       }
       const ch = getNextChapterForSubject(subjId, 'test_m3') || getNextChapterForSubject(subjId, 'video');
@@ -309,15 +310,16 @@
         subjectId: subjId,
         subjectLabel: subjLabel,
         teacher: subjObj.teacher,
-        sessionNum: stats.nextIncomplete,
-        syncPart: 'test',
+        sessionNum: null,
+        syncPart: null,
         logType: 'review',
+        askTests: true,
         defaultMinutes: 75,
         actionBadge: '🔁 مرور سبک (بعد شبکاری)',
         headline: `${subjLabel} — مرور کتاب درسی و تثبیت`,
         topicText: ch ? `فصل پیشنهادی کتاب برای مرور: ${ch.name}` : 'مرور خلاصه‌ها و هایلایت‌های جزوه',
         instruction: `خواب تا ۱۴:۳۰ | هنوز فیلمِ تست‌نشده‌ای در صف نیست؛ عصر ۱۶:۳۰ تا ۱۹ خط‌به‌خط کتاب درسی یا تست‌های قبلی را سبک مرور کن.`,
-        canQuickComplete: false
+        canSyncSession: false
       };
     }
 
@@ -327,15 +329,16 @@
         subjectId: subjId,
         subjectLabel: subjLabel,
         teacher: subjObj.teacher,
-        sessionNum: stats.total,
-        syncPart: 'test',
+        sessionNum: null,
+        syncPart: null,
         logType: 'nahaee',
+        askTests: true,
         defaultMinutes: 90,
         actionBadge: '🏆 مرور جامع و تشریحی',
         headline: `${subjLabel} — همه ${toPersianDigits(stats.total)} جلسه کامل شده!`,
         topicText: ch ? `تشریحی باقیمانده کتاب: ${ch.name}` : 'آزمون جامع زمان‌دار و حل سؤالات نهایی',
         instruction: `تایم ${shiftObj.studyWindow}: روی تست‌های زمان‌دار باقیمانده و نمونه سؤالات تشریحی تمرکز کن.`,
-        canQuickComplete: false
+        canSyncSession: false
       };
     }
 
@@ -356,12 +359,13 @@
         sessionNum: curNum,
         syncPart: 'video',
         logType: 'video',
+        askTests: false,
         defaultMinutes: 90,
         actionBadge: '🎬 دیدن فیلم جلسه',
         headline: `${activeSubjLabel} — جلسه ${toPersianDigits(curNum)} از ${toPersianDigits(stats.total)}`,
         topicText: ch ? `مبحث/فصل کتاب برای همگام‌سازی: ${ch.name}` : 'تمام فصل‌های کتاب تیک خورده؛ ادامه فیلم دوره',
-        instruction: `${speedNote} (تا فیلم جلسه ${toPersianDigits(curNum)} را تیک نزنی، جلسه بعد باز نمی‌شود).`,
-        canQuickComplete: true
+        instruction: `${speedNote} (تا فیلم جلسه ${toPersianDigits(curNum)} را ثبت نکنی، جلسه بعد باز نمی‌شود).`,
+        canSyncSession: true
       };
     }
 
@@ -373,12 +377,13 @@
       sessionNum: curNum,
       syncPart: 'test',
       logType: 'test_m3',
+      askTests: true,
       defaultMinutes: 90,
       actionBadge: '🧩 تست و مرور همین جلسه',
       headline: `${activeSubjLabel} — جلسه ${toPersianDigits(curNum)} از ${toPersianDigits(stats.total)}`,
       topicText: ch ? `فصل کتاب جهت تیک تست/نهایی: ${ch.name}` : 'زدن تست مضرب ۳ جزوه و کتاب تست',
       instruction: `پنجره ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(curNum)} دیده شده! الان تست مضرب ۳ و مرور کتابش را انجام بده تا جلسه ${toPersianDigits(Math.min(stats.total, curNum + 1))} باز شود.`,
-      canQuickComplete: true
+      canSyncSession: true
     };
   }
 
@@ -547,6 +552,37 @@
     const readyBooks = NAHAEE_BOOKS.filter((b) => getBookReadiness(b).isReady);
     const missionEl = document.getElementById('today-mission-card');
 
+    const elapsedMins = Math.round(getElapsedMs() / 60000);
+    const timerHintText = elapsedMins >= 1
+      ? `⏱️ زمان تایمر (${toPersianDigits(elapsedMins)} دقیقه) خودکار ثبت می‌شود`
+      : `یا تایمر بالا را بزن، یا با زمان پیش‌فرض (${toPersianDigits(task.defaultMinutes)} دقیقه) ثبت کن`;
+
+    const testFieldsHtml = task.askTests
+      ? `
+        <div class="mission-inputs-row">
+          <div class="form-group">
+            <label for="mission-mins">مدت (دقیقه)</label>
+            <input id="mission-mins" type="number" min="5" max="600" value="${task.defaultMinutes}" />
+          </div>
+          <div class="form-group">
+            <label for="mission-tests">تعداد تست</label>
+            <input id="mission-tests" type="number" min="0" max="500" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="mission-correct">تعداد درست</label>
+            <input id="mission-correct" type="number" min="0" max="500" value="0" />
+          </div>
+        </div>
+      `
+      : `
+        <div class="mission-inputs-row" style="grid-template-columns: 1fr;">
+          <div class="form-group">
+            <label for="mission-mins">مدت زمان مطالعه (دقیقه — در صورت استفاده از تایمر نادیده گرفته می‌شود)</label>
+            <input id="mission-mins" type="number" min="5" max="600" value="${task.defaultMinutes}" />
+          </div>
+        </div>
+      `;
+
     let n1406Html = '';
     if (n1406) {
       if (n1406.allReady) {
@@ -584,63 +620,57 @@
       </div>
       <div class="mission-block">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-          <strong style="font-size:0.94rem;">${escapeHtml(task.headline)}</strong>
+          <strong style="font-size:0.95rem;">${escapeHtml(task.headline)}</strong>
           <span class="badge badge-neutral">${escapeHtml(task.teacher)}</span>
         </div>
         <div style="margin-top:6px;font-size:0.82rem;color:var(--accent);font-weight:700;">📌 ${escapeHtml(task.topicText)}</div>
         <div style="margin-top:4px;font-size:0.81rem;color:var(--text-muted);">${escapeHtml(task.instruction)}</div>
-        <div class="mission-actions">
-          <button type="button" id="mission-start-timer-btn" class="btn btn-secondary btn-sm">⏱️ شروع با تایمر</button>
-          <button type="button" id="mission-complete-btn" class="btn btn-primary btn-sm">
-            ${task.canQuickComplete ? '✅ انجام شد (تیک + ثبت)' : '📝 ارسال به فرم ثبت'}
-          </button>
-        </div>
+
+        ${testFieldsHtml}
+
+        <div id="mission-timer-hint" class="mission-timer-hint" data-default-mins="${task.defaultMinutes}">${timerHintText}</div>
+
+        <button type="button" id="mission-complete-btn" class="btn btn-primary btn-block" style="margin-top:10px;">
+          ✅ انجام شد و ثبت کن (سینک خودکار با نقشه راه)
+        </button>
       </div>
       ${n1406Html}
       ${readyBanner}
     `;
 
-    document.getElementById('mission-start-timer-btn').addEventListener('click', () => {
-      document.getElementById('log-subject').value = task.subjectId;
-      document.getElementById('log-type').value = task.logType;
-      document.getElementById('log-session-num').value = task.sessionNum || '';
-      if (!timerState.running) {
-        timerState.running = true;
-        timerState.startedAt = Date.now();
-        saveTimerState();
-        updateTimerUI();
-      }
-      showToast(`تایمر برای ${task.subjectLabel} جلسه ${toPersianDigits(task.sessionNum)} روشن شد ⏱️`);
-    });
-
     document.getElementById('mission-complete-btn').addEventListener('click', () => {
-      if (!task.canQuickComplete) {
-        document.getElementById('log-subject').value = task.subjectId;
-        document.getElementById('log-type').value = task.logType;
-        document.getElementById('log-session-num').value = task.sessionNum || '';
-        document.getElementById('log-minutes').focus();
-        showToast('فرم پایین آماده شد؛ مدت زمان و یادداشت را ثبت کن.');
+      const liveElapsedMins = Math.round(getElapsedMs() / 60000);
+      const manualMins = parseInt(toEnglishDigits(document.getElementById('mission-mins').value || ''), 10);
+      const minsToLog = liveElapsedMins >= 1 ? liveElapsedMins : (manualMins > 0 ? manualMins : task.defaultMinutes);
+
+      const testsEl = document.getElementById('mission-tests');
+      const correctEl = document.getElementById('mission-correct');
+      const tests = testsEl ? (parseInt(toEnglishDigits(testsEl.value || '0'), 10) || 0) : 0;
+      const correct = correctEl ? (parseInt(toEnglishDigits(correctEl.value || '0'), 10) || 0) : 0;
+
+      if (correct > tests && tests > 0) {
+        showToast('تعداد درست نمی‌تواند از کل تست بیشتر باشد.');
         return;
       }
 
-      const elapsedMins = Math.round(getElapsedMs() / 60000);
-      const minsToLog = elapsedMins >= 5 ? elapsedMins : task.defaultMinutes;
+      if (task.canSyncSession && task.sessionNum && task.syncPart) {
+        setSessionPart(task.subjectId, task.sessionNum, task.syncPart, true);
+      }
 
-      setSessionPart(task.subjectId, task.sessionNum, task.syncPart, true);
       state.logs.unshift({
         id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         subjectId: task.subjectId,
         type: task.logType,
         sessionNum: task.sessionNum,
         minutes: minsToLog,
-        tests: 0,
-        correct: 0,
-        note: `${task.actionBadge} (تکمیل مستقیم از ماموریت امروز)`,
+        tests,
+        correct,
+        note: `${task.actionBadge} (مأموریت امروز)`,
         dateISO: todayISO,
         createdAt: new Date().toISOString()
       });
 
-      if (elapsedMins >= 5) {
+      if (liveElapsedMins >= 1) {
         timerState.running = false;
         timerState.startedAt = null;
         timerState.accumulatedMs = 0;
@@ -653,7 +683,7 @@
       renderTodayAll();
       renderPlanner();
       renderRoadmap();
-      showToast(`${task.headline} در نقشه راه و برنامه هفته تیک خورد ✅ (${toPersianDigits(minsToLog)} دقیقه)`);
+      showToast(`${task.headline} ثبت شد و برنامه جلو رفت ✅ (${toPersianDigits(minsToLog)} دقیقه)`);
     });
 
     const quick1406Btn = document.getElementById('quick-complete-1406-btn');
@@ -731,7 +761,14 @@
     document.getElementById('timer-display').textContent = formatTimerClock(displayMs);
     document.getElementById('timer-start-btn').hidden = timerState.running;
     document.getElementById('timer-pause-btn').hidden = !timerState.running;
-    document.getElementById('timer-save-btn').hidden = elapsed < 60000;
+
+    const hintEl = document.getElementById('mission-timer-hint');
+    if (hintEl) {
+      const mins = Math.round(elapsed / 60000);
+      hintEl.textContent = mins >= 1
+        ? `⏱️ زمان تایمر (${toPersianDigits(mins)} دقیقه) خودکار ثبت می‌شود`
+        : `یا تایمر بالا را بزن، یا با زمان پیش‌فرض (${toPersianDigits(hintEl.dataset.defaultMins || 90)} دقیقه) ثبت کن`;
+    }
   }
 
   function initTimer() {
@@ -774,28 +811,17 @@
       updateTimerUI();
     });
 
-    document.getElementById('timer-save-btn').addEventListener('click', () => {
-      const mins = Math.max(1, Math.round(getElapsedMs() / 60000));
-      document.getElementById('log-minutes').value = mins;
-      timerState.running = false;
-      timerState.startedAt = null;
-      timerState.accumulatedMs = 0;
-      saveTimerState();
-      updateTimerUI();
-      document.getElementById('log-subject').focus();
-      showToast(`${toPersianDigits(mins)} دقیقه به فرم ثبت اضافه شد؛ درس را انتخاب و ثبت کن.`);
-    });
-
     updateTimerUI();
     setInterval(updateTimerUI, 1000);
   }
 
   function syncSessionInputSuggestion() {
-    const subjId = document.getElementById('log-subject').value;
-    const type = document.getElementById('log-type').value;
-    const stats = getSubjectSessionStats(subjId);
+    const subjEl = document.getElementById('log-subject');
+    const typeEl = document.getElementById('log-type');
     const numInput = document.getElementById('log-session-num');
-    if (type === 'video') {
+    if (!subjEl || !typeEl || !numInput) return;
+    const stats = getSubjectSessionStats(subjEl.value);
+    if (typeEl.value === 'video') {
       numInput.value = stats.nextVideo || stats.nextIncomplete;
     } else {
       numInput.value = stats.pendingTest || stats.nextIncomplete;
@@ -868,6 +894,7 @@
       document.getElementById('log-tests').value = '0';
       document.getElementById('log-correct').value = '0';
       document.getElementById('log-note').value = '';
+      document.getElementById('extra-log-details').open = false;
       syncSessionInputSuggestion();
       renderTodayAll();
       renderPlanner();

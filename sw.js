@@ -1,4 +1,4 @@
-const CACHE_NAME = 'medpath-1407-v6';
+const CACHE_NAME = 'medpath-1407-v8';
 const ASSETS = [
   './',
   './index.html',

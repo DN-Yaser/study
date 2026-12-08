@@ -206,12 +206,47 @@ button, input, select, textarea {
   background: var(--accent-soft);
 }
 
-.mission-actions {
+.mission-inputs-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   margin-top: 10px;
 }
+
+.mission-inputs-row .form-group label {
+  font-size: 0.72rem;
+}
+
+.mission-inputs-row .form-group input {
+  min-height: 36px;
+  padding: 6px 8px;
+  text-align: center;
+  font-size: 0.84rem;
+}
+
+.mission-timer-hint {
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.extra-log-details {
+  padding: 12px 14px;
+}
+
+.extra-log-summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.extra-log-summary::-webkit-details-marker { display: none; }
 
 .card-header {
   display: flex;
@@ -478,7 +513,6 @@ body.dark .btn-primary { color: #0b1120; }
 .inline-control { display: flex; gap: 8px; align-items: center; }
 .inline-control input { flex: 1; }
 
-/* استراتژی نهایی ۱۴۰۶ / ۱۴۰۷ */
 .book-picker-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1017,7 +1051,7 @@ body.dark .chip-tab.active { color: #0b1120; }
 }
 
 @media (max-width: 360px) {
-  .form-row-2, .current-session-actions, .mission-actions, .planner-controls-row, .book-picker-grid {
+  .form-row-2, .current-session-actions, .planner-controls-row, .book-picker-grid, .mission-inputs-row {
     grid-template-columns: 1fr;
   }
   .chapter-stages { grid-template-columns: repeat(2, 1fr); }
