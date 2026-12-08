@@ -2,7 +2,7 @@
   const STORAGE_KEY = 'medpath_1407_state_v1';
   const TIMER_KEY = 'medpath_1407_timer_v1';
   const {
-    EXAM_DATES, SHIFT_TYPES, SUBJECTS, PHASES, CURRICULUM, NAHAEE_EXAMS
+    EXAM_DATES, SHIFT_TYPES, SUBJECTS, NAHAEE_BOOKS, PHASES, CURRICULUM, NAHAEE_EXAMS
   } = window.APP_DATA;
   const {
     toPersianDigits, toEnglishDigits, gregorianToJalali, formatJalaliISO,
@@ -12,12 +12,15 @@
   const DEFAULT_STATE = {
     theme: 'light',
     weeklyTargetHours: 20,
+    examMode: 'only1407',
+    nahaee1406Targets: [],
     logs: [],
     chapters: {},
     sessions: {},
     subjectSessionCounts: {},
     milestones: {},
     dailyShifts: {},
+    dailySubjects: {},
     dailyPlans: {},
     nahaeeScores: {},
     lastBackupAt: null
@@ -43,12 +46,15 @@
       return {
         ...structuredCloneSafe(DEFAULT_STATE),
         ...parsed,
+        examMode: parsed.examMode === 'nahaee1406' ? 'nahaee1406' : 'only1407',
+        nahaee1406Targets: Array.isArray(parsed.nahaee1406Targets) ? parsed.nahaee1406Targets : [],
         logs: Array.isArray(parsed.logs) ? parsed.logs : [],
         chapters: parsed.chapters || {},
         sessions: parsed.sessions || {},
         subjectSessionCounts: parsed.subjectSessionCounts || {},
         milestones: parsed.milestones || {},
         dailyShifts: shifts,
+        dailySubjects: parsed.dailySubjects || {},
         dailyPlans: parsed.dailyPlans || {},
         nahaeeScores: parsed.nahaeeScores || {}
       };
@@ -79,7 +85,13 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2900);
+  }
+
+  function cleanSubjName(id) {
+    const s = SUBJECTS.find((x) => x.id === id);
+    if (!s) return id;
+    return s.name.replace(' (شروع از مهر)', '').replace(' (نهایی)', '');
   }
 
   function getCurrentPhase(todayJ) {
@@ -133,9 +145,77 @@
       videoDone,
       testDone,
       fullyDone,
+      allDone: fullyDone === total,
       nextVideo,
       pendingTest,
       nextIncomplete: nextIncomplete || total
+    };
+  }
+
+  function getNextChapterForSubject(subjId, stageKey = 'video') {
+    const list = CURRICULUM[subjId] || [];
+    for (const ch of list) {
+      const st = state.chapters[ch.id] || {};
+      if (!st[stageKey]) return ch;
+    }
+    return null;
+  }
+
+  function getBookReadiness(book) {
+    const chapters = (CURRICULUM[book.subjectId] || []).filter((c) => c.id.startsWith(book.prefix));
+    const total = chapters.length;
+    let videoCount = 0;
+    let nahaeeCount = 0;
+    let nextChapter = null;
+
+    chapters.forEach((c) => {
+      const st = state.chapters[c.id] || {};
+      if (st.video) videoCount++;
+      if (st.nahaee) nahaeeCount++;
+      if (!st.nahaee && !nextChapter) nextChapter = c;
+    });
+
+    const isReady = total > 0 && nahaeeCount === total;
+    const isVideoReady = total > 0 && videoCount === total && !isReady;
+    return {
+      book,
+      total,
+      videoCount,
+      nahaeeCount,
+      remaining: Math.max(0, total - nahaeeCount),
+      isReady,
+      isVideoReady,
+      nextChapter
+    };
+  }
+
+  function getNahaee1406NextTask(todayJ) {
+    if (state.examMode !== 'nahaee1406' || state.nahaee1406Targets.length === 0) return null;
+    const daysLeft = Math.max(1, daysBetweenJalali(todayJ, EXAM_DATES.nahaee1406));
+    const weeksLeft = Math.max(1, daysLeft / 7);
+    let totalRemaining = 0;
+    let chosenReadiness = null;
+
+    state.nahaee1406Targets.forEach((bId) => {
+      const book = NAHAEE_BOOKS.find((b) => b.id === bId);
+      if (!book) return;
+      const r = getBookReadiness(book);
+      totalRemaining += r.remaining;
+      if (!r.isReady && !chosenReadiness) chosenReadiness = r;
+    });
+
+    if (!chosenReadiness) {
+      return { allReady: true, daysLeft, totalRemaining: 0 };
+    }
+
+    return {
+      allReady: false,
+      daysLeft,
+      totalRemaining,
+      pacePerWeek: (totalRemaining / weeksLeft).toFixed(1),
+      book: chosenReadiness.book,
+      chapter: chosenReadiness.nextChapter,
+      progressText: `${toPersianDigits(chosenReadiness.nahaeeCount)} از ${toPersianDigits(chosenReadiness.total)} فصل`
     };
   }
 
@@ -156,6 +236,150 @@
       return 'after_night';
     }
     return weekdayIndex === 6 ? 'off_full' : 'morning';
+  }
+
+  function getDefaultSubjectForDay(weekdayIndex, phaseIdx) {
+    if (phaseIdx === 1) {
+      const map1 = ['zist', 'shimi', 'fizik', 'riazi', 'zist', 'shimi', 'fizik'];
+      return map1[weekdayIndex % 7];
+    }
+    if (phaseIdx === 2) {
+      const map2 = ['zist', 'adabiat', 'shimi', 'arabi', 'fizik', 'riazi', 'dini'];
+      return map2[weekdayIndex % 7];
+    }
+    const map3 = ['zist', 'shimi', 'fizik', 'riazi', 'adabiat', 'arabi', 'salamat_hoviat'];
+    return map3[weekdayIndex % 7];
+  }
+
+  function resolveSubjectForDay(iso, weekdayIndex, phaseIdx) {
+    if (state.dailySubjects[iso] && SUBJECTS.some((s) => s.id === state.dailySubjects[iso])) {
+      return state.dailySubjects[iso];
+    }
+    return getDefaultSubjectForDay(weekdayIndex, phaseIdx);
+  }
+
+  function computeLiveTaskForDay(iso, weekdayIndex, shiftId, todayJ) {
+    const { index: phaseIdx } = getCurrentPhase(todayJ);
+    const subjId = resolveSubjectForDay(iso, weekdayIndex, phaseIdx);
+    const subjObj = SUBJECTS.find((s) => s.id === subjId);
+    const subjLabel = cleanSubjName(subjId);
+    const shiftObj = SHIFT_TYPES[shiftId];
+
+    let targetSubjId = subjId;
+    let stats = getSubjectSessionStats(targetSubjId);
+
+    if (shiftId === 'after_night' && !stats.pendingTest) {
+      const activePool = phaseIdx === 1
+        ? ['zist', 'shimi', 'fizik', 'riazi']
+        : SUBJECTS.map((s) => s.id);
+      for (const candidateId of activePool) {
+        const cStats = getSubjectSessionStats(candidateId);
+        if (cStats.pendingTest) {
+          targetSubjId = candidateId;
+          stats = cStats;
+          break;
+        }
+      }
+    }
+
+    const activeSubjLabel = cleanSubjName(targetSubjId);
+    const activeTeacher = (SUBJECTS.find((s) => s.id === targetSubjId) || subjObj).teacher;
+
+    if (shiftId === 'after_night') {
+      if (stats.pendingTest) {
+        const sessNum = stats.pendingTest;
+        const ch = getNextChapterForSubject(targetSubjId, 'test_m3');
+        return {
+          subjectId: targetSubjId,
+          subjectLabel: activeSubjLabel,
+          teacher: activeTeacher,
+          sessionNum: sessNum,
+          syncPart: 'test',
+          logType: 'test_m3',
+          defaultMinutes: 90,
+          actionBadge: '🧩 تست و مرور (بعد شبکاری)',
+          headline: `${activeSubjLabel} — جلسه ${toPersianDigits(sessNum)} از ${toPersianDigits(stats.total)}`,
+          topicText: ch ? `مبحث/فصل در نوبت کتاب: ${ch.name}` : 'تست مضرب ۳ و مرور نکات جزوه این جلسه',
+          instruction: `خواب تا ۱۴:۳۰ | ساعت ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(sessNum)} را دیده‌ای؛ الان فقط تست مضرب ۳ و کتاب درسی‌اش را ببند. تا تیک نزنی جلسه بعدی باز نمی‌شود.`,
+          canQuickComplete: true
+        };
+      }
+      const ch = getNextChapterForSubject(subjId, 'test_m3') || getNextChapterForSubject(subjId, 'video');
+      return {
+        subjectId: subjId,
+        subjectLabel: subjLabel,
+        teacher: subjObj.teacher,
+        sessionNum: stats.nextIncomplete,
+        syncPart: 'test',
+        logType: 'review',
+        defaultMinutes: 75,
+        actionBadge: '🔁 مرور سبک (بعد شبکاری)',
+        headline: `${subjLabel} — مرور کتاب درسی و تثبیت`,
+        topicText: ch ? `فصل پیشنهادی کتاب برای مرور: ${ch.name}` : 'مرور خلاصه‌ها و هایلایت‌های جزوه',
+        instruction: `خواب تا ۱۴:۳۰ | هنوز فیلمِ تست‌نشده‌ای در صف نیست؛ عصر ۱۶:۳۰ تا ۱۹ خط‌به‌خط کتاب درسی یا تست‌های قبلی را سبک مرور کن.`,
+        canQuickComplete: false
+      };
+    }
+
+    if (stats.allDone) {
+      const ch = getNextChapterForSubject(subjId, 'nahaee');
+      return {
+        subjectId: subjId,
+        subjectLabel: subjLabel,
+        teacher: subjObj.teacher,
+        sessionNum: stats.total,
+        syncPart: 'test',
+        logType: 'nahaee',
+        defaultMinutes: 90,
+        actionBadge: '🏆 مرور جامع و تشریحی',
+        headline: `${subjLabel} — همه ${toPersianDigits(stats.total)} جلسه کامل شده!`,
+        topicText: ch ? `تشریحی باقیمانده کتاب: ${ch.name}` : 'آزمون جامع زمان‌دار و حل سؤالات نهایی',
+        instruction: `تایم ${shiftObj.studyWindow}: روی تست‌های زمان‌دار باقیمانده و نمونه سؤالات تشریحی تمرکز کن.`,
+        canQuickComplete: false
+      };
+    }
+
+    const curNum = stats.nextIncomplete;
+    const curSt = getSessionEntry(targetSubjId, curNum);
+
+    if (!curSt.video) {
+      const ch = getNextChapterForSubject(targetSubjId, 'video');
+      const speedNote = shiftId === 'night'
+        ? `۹:۳۰ تا ۱۶:۰۰: فیلم جلسه ${toPersianDigits(curNum)} را کامل ببین (+ چرت ۱۶ تا ۱۷:۳۰).`
+        : shiftId === 'off_full'
+          ? `بلوک صبح ۹ تا ۱۱:۳۰: فیلم جلسه ${toPersianDigits(curNum)} را روی دور ۱.۳۵x ببین و عصر تستش را بزن.`
+          : `پنجره ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(curNum)} را روی دور تند ۱.۳۵x ببین و همزمان در جزوه و کتاب درسی علامت بزن.`;
+      return {
+        subjectId: targetSubjId,
+        subjectLabel: activeSubjLabel,
+        teacher: activeTeacher,
+        sessionNum: curNum,
+        syncPart: 'video',
+        logType: 'video',
+        defaultMinutes: 90,
+        actionBadge: '🎬 دیدن فیلم جلسه',
+        headline: `${activeSubjLabel} — جلسه ${toPersianDigits(curNum)} از ${toPersianDigits(stats.total)}`,
+        topicText: ch ? `مبحث/فصل کتاب برای همگام‌سازی: ${ch.name}` : 'تمام فصل‌های کتاب تیک خورده؛ ادامه فیلم دوره',
+        instruction: `${speedNote} (تا فیلم جلسه ${toPersianDigits(curNum)} را تیک نزنی، جلسه بعد باز نمی‌شود).`,
+        canQuickComplete: true
+      };
+    }
+
+    const ch = getNextChapterForSubject(targetSubjId, 'test_m3') || getNextChapterForSubject(targetSubjId, 'nahaee');
+    return {
+      subjectId: targetSubjId,
+      subjectLabel: activeSubjLabel,
+      teacher: activeTeacher,
+      sessionNum: curNum,
+      syncPart: 'test',
+      logType: 'test_m3',
+      defaultMinutes: 90,
+      actionBadge: '🧩 تست و مرور همین جلسه',
+      headline: `${activeSubjLabel} — جلسه ${toPersianDigits(curNum)} از ${toPersianDigits(stats.total)}`,
+      topicText: ch ? `فصل کتاب جهت تیک تست/نهایی: ${ch.name}` : 'زدن تست مضرب ۳ جزوه و کتاب تست',
+      instruction: `پنجره ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(curNum)} دیده شده! الان تست مضرب ۳ و مرور کتابش را انجام بده تا جلسه ${toPersianDigits(Math.min(stats.total, curNum + 1))} باز شود.`,
+      canQuickComplete: true
+    };
   }
 
   function initPWA() {
@@ -196,6 +420,7 @@
         navButtons.forEach((b) => b.classList.toggle('active', b === btn));
         panels.forEach((p) => p.classList.toggle('active', p.id === targetId));
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (targetId === 'panel-today') renderTodayAll();
         if (targetId === 'panel-analytics') renderAnalytics();
         if (targetId === 'panel-roadmap') renderRoadmap();
         if (targetId === 'panel-planner') renderPlanner();
@@ -212,17 +437,22 @@
     const { index } = getCurrentPhase(todayJ);
     document.getElementById('phase-pill').textContent = `فاز ${toPersianDigits(index)} از ۴`;
 
+    const dNahaee1406 = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.nahaee1406));
     const dPhase1 = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.phase1End));
-    const dNahaee = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.nahaee1407));
+    const dNahaee1407 = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.nahaee1407));
     const dKonkoor = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.konkoor1407));
+
+    const firstBox = state.examMode === 'nahaee1406'
+      ? { num: dNahaee1406, label: 'روز تا نهایی خرداد ۱۴۰۶' }
+      : { num: dPhase1, label: 'روز تا اتمام ۴ دوره' };
 
     document.getElementById('countdown-cards').innerHTML = `
       <div class="countdown-box">
-        <span class="countdown-num">${toPersianDigits(dPhase1)}</span>
-        <span class="countdown-label">روز تا اتمام ۴ دوره</span>
+        <span class="countdown-num">${toPersianDigits(firstBox.num)}</span>
+        <span class="countdown-label">${firstBox.label}</span>
       </div>
       <div class="countdown-box">
-        <span class="countdown-num">${toPersianDigits(dNahaee)}</span>
+        <span class="countdown-num">${toPersianDigits(dNahaee1407)}</span>
         <span class="countdown-label">روز تا نهایی ۱۴۰۷</span>
       </div>
       <div class="countdown-box">
@@ -237,14 +467,15 @@
     }
   }
 
-  function renderTodayShiftAndWeekly() {
+  function renderTodayAll() {
     const now = new Date();
     const todayJ = gregorianToJalali(now);
     const todayISO = formatJalaliISO(todayJ);
     const yesterdayISO = getYesterdayISO(now);
     const weekDates = getWeekDatesJalali(now);
     const todayInfo = weekDates.find((d) => d.isToday);
-    const currentShift = resolveShiftForDay(todayISO, yesterdayISO, todayInfo ? todayInfo.weekdayIndex : 0);
+    const weekdayIndex = todayInfo ? todayInfo.weekdayIndex : 0;
+    const currentShift = resolveShiftForDay(todayISO, yesterdayISO, weekdayIndex);
 
     document.getElementById('today-weekday-badge').textContent = todayInfo ? todayInfo.display : 'امروز';
 
@@ -267,18 +498,18 @@
           showToast('شیفت امشب ثبت شد و فردا خودکار «استراحت بعد شبکاری» شد 🛌');
         }
         saveState();
-        renderTodayShiftAndWeekly();
+        renderTodayAll();
         renderPlanner();
       });
     });
 
     const shiftObj = SHIFT_TYPES[currentShift];
-    const customPlan = state.dailyPlans[todayISO];
     document.getElementById('shift-mentor-tip').innerHTML = `
-      <strong>⏰ پنجره طلایی مطالعه: ${escapeHtml(shiftObj.studyWindow)}</strong> (هدف: ${escapeHtml(shiftObj.shortTarget)})<br>
-      <strong>پیشنهاد امروز:</strong> ${escapeHtml(customPlan || shiftObj.defaultPlan)}<br>
+      <strong>⏰ پنجره مطالعه امروز: ${escapeHtml(shiftObj.studyWindow)}</strong> (${escapeHtml(shiftObj.shortTarget)})<br>
       <span style="color: var(--text-muted)">💡 ${escapeHtml(shiftObj.tip)}</span>
     `;
+
+    renderTodayMissionCard(todayISO, weekdayIndex, currentShift, todayJ);
 
     const weekSet = new Set(weekDates.map((w) => w.iso));
     let weekMinutes = 0;
@@ -308,6 +539,154 @@
       <span>✍️ تست و مرور: <strong>${formatMinutesFa(practiceMinutes)}</strong></span>
       <span>🧩 تست هفته: <strong>${toPersianDigits(weekTests)}</strong></span>
     `;
+  }
+
+  function renderTodayMissionCard(todayISO, weekdayIndex, shiftId, todayJ) {
+    const task = computeLiveTaskForDay(todayISO, weekdayIndex, shiftId, todayJ);
+    const n1406 = getNahaee1406NextTask(todayJ);
+    const readyBooks = NAHAEE_BOOKS.filter((b) => getBookReadiness(b).isReady);
+    const missionEl = document.getElementById('today-mission-card');
+
+    let n1406Html = '';
+    if (n1406) {
+      if (n1406.allReady) {
+        n1406Html = `
+          <div class="mission-block nahaee-block">
+            <strong>🏆 تمام کتاب‌های هدف نهایی ۱۴۰۶ آماده امتحان هستند!</strong>
+          </div>
+        `;
+      } else if (n1406.chapter) {
+        n1406Html = `
+          <div class="mission-block nahaee-block">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong>🚀 پارت ویژه نهایی ۱۴۰۶: ${escapeHtml(n1406.book.title)}</strong>
+              <span class="badge badge-accent">${escapeHtml(n1406.progressText)} | ریتم: ${toPersianDigits(n1406.pacePerWeek)} فصل/هفته</span>
+            </div>
+            <div style="margin-top:4px;font-size:0.82rem;">فصل در نوبت: <strong>${escapeHtml(n1406.chapter.name)}</strong> (مطالعه + حل تشریحی)</div>
+            <button type="button" id="quick-complete-1406-btn" class="btn btn-accent btn-sm btn-block" style="margin-top:8px;">
+              ✅ تشریحی «${escapeHtml(n1406.chapter.name)}» انجام شد
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    const readyBanner = readyBooks.length > 0
+      ? `<div class="tip-box" style="margin-top:8px;border-right-color:var(--success);">
+          🏆 <strong>کتاب‌های آماده امتحان نهایی ۱۴۰۶:</strong> ${readyBooks.map((b) => escapeHtml(b.title)).join('، ')}
+        </div>`
+      : '';
+
+    missionEl.innerHTML = `
+      <div class="card-header" style="margin-bottom:6px;">
+        <h2 class="card-title">🎯 مأموریت دقیق امروز (از نقشه راه)</h2>
+        <span class="badge badge-teal">${task.actionBadge}</span>
+      </div>
+      <div class="mission-block">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong style="font-size:0.94rem;">${escapeHtml(task.headline)}</strong>
+          <span class="badge badge-neutral">${escapeHtml(task.teacher)}</span>
+        </div>
+        <div style="margin-top:6px;font-size:0.82rem;color:var(--accent);font-weight:700;">📌 ${escapeHtml(task.topicText)}</div>
+        <div style="margin-top:4px;font-size:0.81rem;color:var(--text-muted);">${escapeHtml(task.instruction)}</div>
+        <div class="mission-actions">
+          <button type="button" id="mission-start-timer-btn" class="btn btn-secondary btn-sm">⏱️ شروع با تایمر</button>
+          <button type="button" id="mission-complete-btn" class="btn btn-primary btn-sm">
+            ${task.canQuickComplete ? '✅ انجام شد (تیک + ثبت)' : '📝 ارسال به فرم ثبت'}
+          </button>
+        </div>
+      </div>
+      ${n1406Html}
+      ${readyBanner}
+    `;
+
+    document.getElementById('mission-start-timer-btn').addEventListener('click', () => {
+      document.getElementById('log-subject').value = task.subjectId;
+      document.getElementById('log-type').value = task.logType;
+      document.getElementById('log-session-num').value = task.sessionNum || '';
+      if (!timerState.running) {
+        timerState.running = true;
+        timerState.startedAt = Date.now();
+        saveTimerState();
+        updateTimerUI();
+      }
+      showToast(`تایمر برای ${task.subjectLabel} جلسه ${toPersianDigits(task.sessionNum)} روشن شد ⏱️`);
+    });
+
+    document.getElementById('mission-complete-btn').addEventListener('click', () => {
+      if (!task.canQuickComplete) {
+        document.getElementById('log-subject').value = task.subjectId;
+        document.getElementById('log-type').value = task.logType;
+        document.getElementById('log-session-num').value = task.sessionNum || '';
+        document.getElementById('log-minutes').focus();
+        showToast('فرم پایین آماده شد؛ مدت زمان و یادداشت را ثبت کن.');
+        return;
+      }
+
+      const elapsedMins = Math.round(getElapsedMs() / 60000);
+      const minsToLog = elapsedMins >= 5 ? elapsedMins : task.defaultMinutes;
+
+      setSessionPart(task.subjectId, task.sessionNum, task.syncPart, true);
+      state.logs.unshift({
+        id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        subjectId: task.subjectId,
+        type: task.logType,
+        sessionNum: task.sessionNum,
+        minutes: minsToLog,
+        tests: 0,
+        correct: 0,
+        note: `${task.actionBadge} (تکمیل مستقیم از ماموریت امروز)`,
+        dateISO: todayISO,
+        createdAt: new Date().toISOString()
+      });
+
+      if (elapsedMins >= 5) {
+        timerState.running = false;
+        timerState.startedAt = null;
+        timerState.accumulatedMs = 0;
+        saveTimerState();
+        updateTimerUI();
+      }
+
+      saveState();
+      syncSessionInputSuggestion();
+      renderTodayAll();
+      renderPlanner();
+      renderRoadmap();
+      showToast(`${task.headline} در نقشه راه و برنامه هفته تیک خورد ✅ (${toPersianDigits(minsToLog)} دقیقه)`);
+    });
+
+    const quick1406Btn = document.getElementById('quick-complete-1406-btn');
+    if (quick1406Btn && n1406 && n1406.chapter) {
+      quick1406Btn.addEventListener('click', () => {
+        const ch = n1406.chapter;
+        if (!state.chapters[ch.id]) state.chapters[ch.id] = {};
+        state.chapters[ch.id].video = true;
+        state.chapters[ch.id].nahaee = true;
+        state.logs.unshift({
+          id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          subjectId: n1406.book.subjectId,
+          type: 'nahaee',
+          sessionNum: null,
+          minutes: 60,
+          tests: 0,
+          correct: 0,
+          note: `هدف ۱۴۰۶: ${ch.name}`,
+          dateISO: todayISO,
+          createdAt: new Date().toISOString()
+        });
+        saveState();
+        renderTodayAll();
+        renderPlanner();
+        renderRoadmap();
+        const updatedR = getBookReadiness(n1406.book);
+        if (updatedR.isReady) {
+          showToast(`تبریک! 🏆 کتاب «${n1406.book.title}» کاملاً آماده امتحان نهایی ۱۴۰۶ شد!`);
+        } else {
+          showToast(`فصل «${ch.name}» تیک خورد و در سوابق ثبت شد ✅`);
+        }
+      });
+    }
   }
 
   function loadTimerState() {
@@ -449,7 +828,7 @@
       const note = document.getElementById('log-note').value.trim();
 
       if (!parsedDate || parsedDate.jm < 1 || parsedDate.jm > 12 || parsedDate.jd < 1 || parsedDate.jd > 31) {
-        showToast('فرمت تاریخ شمسی معتبر نیست (مثال: ۱۴۰۵/۰۹/۱۷)');
+        showToast('فرمت تاریخ شمسی معتبر نیست (مثال: ۱۴۰۵/۰۹/۱۸)');
         return;
       }
       if (!minutes || minutes < 1) {
@@ -461,7 +840,7 @@
         return;
       }
 
-      const logEntry = {
+      state.logs.unshift({
         id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         subjectId,
         type,
@@ -472,18 +851,16 @@
         note,
         dateISO: formatJalaliISO(parsedDate),
         createdAt: new Date().toISOString()
-      };
-
-      state.logs.unshift(logEntry);
+      });
 
       let syncedMsg = '';
       if (shouldSync && sessionNum > 0 && sessionNum <= getSessionTotal(subjectId)) {
         if (type === 'video') {
           setSessionPart(subjectId, sessionNum, 'video', true);
-          syncedMsg = ` (فیلم جلسه ${toPersianDigits(sessionNum)} تیک خورد)`;
+          syncedMsg = ` (فیلم جلسه ${toPersianDigits(sessionNum)} در نقشه راه تیک خورد)`;
         } else {
           setSessionPart(subjectId, sessionNum, 'test', true);
-          syncedMsg = ` (تست/مرور جلسه ${toPersianDigits(sessionNum)} تیک خورد)`;
+          syncedMsg = ` (تست/مرور جلسه ${toPersianDigits(sessionNum)} در نقشه راه تیک خورد)`;
         }
       }
 
@@ -492,7 +869,8 @@
       document.getElementById('log-correct').value = '0';
       document.getElementById('log-note').value = '';
       syncSessionInputSuggestion();
-      renderTodayShiftAndWeekly();
+      renderTodayAll();
+      renderPlanner();
       renderRoadmap();
       showToast(`مطالعه ثبت شد${syncedMsg} ✅`);
     });
@@ -500,8 +878,9 @@
 
   function renderRoadmap() {
     const todayJ = gregorianToJalali(new Date());
-    const { phase: currentPhase } = getCurrentPhase(todayJ);
+    renderExamModeSection(todayJ);
 
+    const { phase: currentPhase } = getCurrentPhase(todayJ);
     const phasesContainer = document.getElementById('phases-container');
     phasesContainer.innerHTML = PHASES.map((p) => {
       const isCurrent = p.id === currentPhase.id;
@@ -550,6 +929,81 @@
     }
   }
 
+  function renderExamModeSection(todayJ) {
+    const daysLeft1406 = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.nahaee1406));
+    document.getElementById('nahaee1406-countdown-badge').textContent = `${toPersianDigits(daysLeft1406)} روز تا خرداد ۱۴۰۶`;
+
+    document.querySelectorAll('#exam-mode-switch .subview-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.examMode === state.examMode);
+    });
+
+    const bodyEl = document.getElementById('exam-mode-body');
+    if (state.examMode === 'only1407') {
+      bodyEl.innerHTML = `
+        <div class="tip-box">
+          در این حالت کل انرژی روی ۴ دوره جامع ۱۴۰۷ است؛ <strong>اما</strong> هر زمان در بخش «فصول کتاب درسی» تمام فصل‌های یک کتاب را با تیک تشریحی کامل کنی، سیستم خودکار پایین همین بخش خبر می‌دهد که آن کتاب برای امتحان نهایی خرداد ۱۴۰۶ آماده است!
+        </div>
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        <p class="muted-text" style="margin-bottom:6px;">کتاب‌هایی که می‌خواهی برای خرداد ۱۴۰۶ برسانی را انتخاب کن تا در «برنامه هفته» و «امروز» اولویت بگیرند:</p>
+        <div class="book-picker-grid">
+          ${NAHAEE_BOOKS.map((b) => {
+            const selected = state.nahaee1406Targets.includes(b.id);
+            return `
+              <button type="button" class="book-pick-chip ${selected ? 'selected' : ''}" data-pick-book="${b.id}">
+                <span>${b.title}</span>
+                <span>${selected ? '✓' : '+'}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      bodyEl.querySelectorAll('[data-pick-book]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const bId = btn.dataset.pickBook;
+          if (state.nahaee1406Targets.includes(bId)) {
+            state.nahaee1406Targets = state.nahaee1406Targets.filter((x) => x !== bId);
+          } else {
+            state.nahaee1406Targets.push(bId);
+          }
+          saveState();
+          renderHeaderAndCountdowns();
+          renderRoadmap();
+          renderPlanner();
+          renderTodayAll();
+        });
+      });
+    }
+
+    const summaryEl = document.getElementById('book-readiness-summary');
+    const allReadiness = NAHAEE_BOOKS.map(getBookReadiness);
+    const itemsToShow = allReadiness.filter((r) =>
+      r.isReady || r.isVideoReady || state.nahaee1406Targets.includes(r.book.id) || r.nahaeeCount > 0
+    );
+
+    if (itemsToShow.length === 0) {
+      summaryEl.innerHTML = '';
+      return;
+    }
+
+    summaryEl.innerHTML = itemsToShow.map((r) => {
+      let badgeHtml = `<span class="badge badge-neutral">${toPersianDigits(r.nahaeeCount)} از ${toPersianDigits(r.total)} فصل</span>`;
+      if (r.isReady) {
+        badgeHtml = `<span class="badge badge-success">🏆 آماده امتحان نهایی ۱۴۰۶!</span>`;
+      } else if (r.isVideoReady) {
+        badgeHtml = `<span class="badge badge-warn">📝 فیلم کامل؛ تشریحی مانده</span>`;
+      }
+      return `
+        <div class="readiness-item ${r.isReady ? 'ready' : ''}">
+          <strong>${r.book.title}</strong>
+          ${badgeHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
   function renderSessionsView(todayJ) {
     let specTotal = 0;
     let specDone = 0;
@@ -570,8 +1024,8 @@
     const paceNeeded = (remainingSpec / weeksLeft).toFixed(1);
 
     document.getElementById('sessions-pace-summary').innerHTML = `
-      <strong>📌 ریتم مورد نیاز تا پایان مرداد ۱۴۰۶:</strong> از <strong>${toPersianDigits(specTotal)} جلسه تخصصی</strong>، تا الان <strong>${toPersianDigits(specDone)} جلسه</strong> کامل (و ${toPersianDigits(specVideos)} فیلم) زده شده.<br>
-      برای اتمام در ${toPersianDigits(Math.round(weeksLeft))} هفته باقی‌مانده: میانگین <strong>${toPersianDigits(paceNeeded)} جلسه در هفته</strong> لازم است.
+      <strong>📌 ریتم لازم تا ۳۱ مرداد ۱۴۰۶:</strong> از <strong>${toPersianDigits(specTotal)} جلسه تخصصی</strong>، تا الان <strong>${toPersianDigits(specDone)} جلسه</strong> کامل (و ${toPersianDigits(specVideos)} فیلم) زده شده.<br>
+      با ${toPersianDigits(Math.round(weeksLeft))} هفته باقی‌مانده: میانگین <strong>${toPersianDigits(paceNeeded)} جلسه در هفته</strong> لازم است.
     `;
 
     const tabsEl = document.getElementById('session-subject-tabs');
@@ -579,7 +1033,7 @@
       const st = getSubjectSessionStats(s.id);
       return `
         <button type="button" class="chip-tab ${s.id === activeSessionSubjectTab ? 'active' : ''}" data-sess-subj="${s.id}">
-          ${s.name.replace(' (نهایی)', '').replace(' (شروع از مهر)', '')} (${toPersianDigits(st.fullyDone)}/${toPersianDigits(st.total)})
+          ${cleanSubjName(s.id)} (${toPersianDigits(st.fullyDone)}/${toPersianDigits(st.total)})
         </button>
       `;
     }).join('');
@@ -600,7 +1054,7 @@
 
     document.getElementById('session-current-card').innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <strong>${subjObj.name} — جلسه در نوبت: ${toPersianDigits(currentNum)} از ${toPersianDigits(stats.total)}</strong>
+        <strong>${subjObj.name} — جلسه در صف برنامه: ${toPersianDigits(currentNum)} از ${toPersianDigits(stats.total)}</strong>
         <span class="badge badge-teal">${subjObj.teacher}</span>
       </div>
       <div class="current-session-actions">
@@ -621,6 +1075,8 @@
         saveState();
         syncSessionInputSuggestion();
         renderRoadmap();
+        renderPlanner();
+        renderTodayAll();
       });
     });
 
@@ -666,6 +1122,8 @@
         saveState();
         syncSessionInputSuggestion();
         renderRoadmap();
+        renderPlanner();
+        renderTodayAll();
       });
     });
   }
@@ -689,7 +1147,7 @@
     const tabsEl = document.getElementById('subject-tabs');
     tabsEl.innerHTML = SUBJECTS.map((s) => `
       <button type="button" class="chip-tab ${s.id === activeSubjectTab ? 'active' : ''}" data-subj="${s.id}">
-        ${s.name.replace(' (نهایی)', '').replace(' (شروع از مهر)', '')}
+        ${cleanSubjName(s.id)}
       </button>
     `).join('');
 
@@ -737,11 +1195,24 @@
         state.chapters[chId][stage] = !state.chapters[chId][stage];
         saveState();
         renderRoadmap();
+        renderPlanner();
+        renderTodayAll();
       });
     });
   }
 
   function initRoadmapEvents() {
+    document.querySelectorAll('#exam-mode-switch .subview-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.examMode = btn.dataset.examMode;
+        saveState();
+        renderHeaderAndCountdowns();
+        renderRoadmap();
+        renderPlanner();
+        renderTodayAll();
+      });
+    });
+
     document.querySelectorAll('#roadmap-view-tabs .subview-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeRoadmapView = btn.dataset.roadmapView;
@@ -759,22 +1230,41 @@
       saveState();
       syncSessionInputSuggestion();
       renderRoadmap();
+      renderPlanner();
+      renderTodayAll();
       showToast(`تعداد کل جلسات روی ${toPersianDigits(val)} تنظیم شد.`);
     });
   }
 
   function renderPlanner() {
     const now = new Date();
+    const todayJ = gregorianToJalali(now);
+    const { index: phaseIdx } = getCurrentPhase(todayJ);
     const weekDates = getWeekDatesJalali(now);
     const listEl = document.getElementById('weekly-planner-list');
+    const n1406 = getNahaee1406NextTask(todayJ);
     let plannedHoursSum = 0;
 
     const daysHtml = weekDates.map((day, idx) => {
-      const prevIso = idx > 0 ? weekDates[idx - 1].iso : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
+      const prevIso = idx > 0
+        ? weekDates[idx - 1].iso
+        : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
       const shiftId = resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
+      const subjId = resolveSubjectForDay(day.iso, day.weekdayIndex, phaseIdx);
       const shiftObj = SHIFT_TYPES[shiftId];
       plannedHoursSum += shiftObj.avgHours;
-      const planText = state.dailyPlans[day.iso] ?? shiftObj.defaultPlan;
+
+      const liveTask = computeLiveTaskForDay(day.iso, day.weekdayIndex, shiftId, todayJ);
+      const customNote = state.dailyPlans[day.iso] || '';
+
+      let nahaeeSubHtml = '';
+      if (n1406 && !n1406.allReady && n1406.chapter && (shiftId === 'off_full' || shiftId === 'after_night' || subjId === n1406.book.subjectId)) {
+        nahaeeSubHtml = `
+          <div class="planner-nahaee-sub">
+            🚀 <strong>هدف ۱۴۰۶ (${escapeHtml(n1406.book.title)}):</strong> مطالعه و تشریحی «${escapeHtml(n1406.chapter.name)}»
+          </div>
+        `;
+      }
 
       return `
         <div class="planner-day ${day.isToday ? 'today' : ''}">
@@ -784,14 +1274,33 @@
               ${day.isToday ? '<span class="badge badge-teal">امروز</span>' : ''}
               <div class="history-meta">⏰ ${shiftObj.studyWindow} • ${shiftObj.shortTarget}</div>
             </div>
-            <select data-plan-shift="${day.iso}" data-day-idx="${idx}">
+          </div>
+
+          <div class="planner-controls-row">
+            <select data-plan-shift="${day.iso}" data-day-idx="${idx}" aria-label="شیفت روز">
               ${Object.values(SHIFT_TYPES).map((s) =>
                 `<option value="${s.id}" ${s.id === shiftId ? 'selected' : ''}>${s.title}</option>`
               ).join('')}
             </select>
+            <select data-plan-subj="${day.iso}" aria-label="درس روز">
+              ${SUBJECTS.map((s) =>
+                `<option value="${s.id}" ${s.id === subjId ? 'selected' : ''}>📚 ${cleanSubjName(s.id)}</option>`
+              ).join('')}
+            </select>
           </div>
+
+          <div class="planner-live-task">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong>${escapeHtml(liveTask.headline)}</strong>
+              <span class="badge badge-teal">${liveTask.actionBadge}</span>
+            </div>
+            <div style="color:var(--accent);font-weight:700;font-size:0.77rem;">${escapeHtml(liveTask.topicText)}</div>
+            <div style="color:var(--text-muted);font-size:0.76rem;">${escapeHtml(liveTask.instruction)}</div>
+            ${nahaeeSubHtml}
+          </div>
+
           <input type="text" class="planner-note-input" data-plan-note="${day.iso}"
-            value="${escapeHtml(planText)}" placeholder="برنامه امروزت را بنویس..." />
+            value="${escapeHtml(customNote)}" placeholder="یادداشت شخصی اختیاری (مثلاً: رفتن به خرید بعد شیفت)..." />
         </div>
       `;
     }).join('');
@@ -802,7 +1311,7 @@
 
     listEl.innerHTML = `
       <div class="planner-summary-bar">
-        <span>جمع ساعات پیش‌بینی‌شده با این شیفت‌ها:</span>
+        <span>جمع ساعات با این شیفت‌ها:</span>
         <span class="badge ${summaryClass}">${toPersianDigits(roundedSum)} ساعت (هدف: ${toPersianDigits(targetH)})</span>
       </div>
       ${daysHtml}
@@ -814,17 +1323,23 @@
         const idx = Number(sel.dataset.dayIdx);
         const chosen = sel.value;
         state.dailyShifts[iso] = chosen;
-        state.dailyPlans[iso] = SHIFT_TYPES[chosen].defaultPlan;
-
         if (chosen === 'night' && idx < 6) {
           const nextIso = weekDates[idx + 1].iso;
           state.dailyShifts[nextIso] = 'after_night';
-          state.dailyPlans[nextIso] = SHIFT_TYPES.after_night.defaultPlan;
           showToast('چون شبکاری انتخاب شد، روز بعد خودکار «بعد شبکاری» تنظیم شد 🛌');
         }
         saveState();
         renderPlanner();
-        renderTodayShiftAndWeekly();
+        renderTodayAll();
+      });
+    });
+
+    listEl.querySelectorAll('select[data-plan-subj]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        state.dailySubjects[sel.dataset.planSubj] = sel.value;
+        saveState();
+        renderPlanner();
+        renderTodayAll();
       });
     });
 
@@ -832,114 +1347,37 @@
       inp.addEventListener('change', () => {
         state.dailyPlans[inp.dataset.planNote] = inp.value;
         saveState();
-        if (inp.dataset.planNote === formatJalaliISO(gregorianToJalali(new Date()))) {
-          renderTodayShiftAndWeekly();
-        }
-        showToast('برنامه روز ذخیره شد.');
+        showToast('یادداشت شخصی ذخیره شد.');
       });
     });
   }
 
-  function autoPlanCurrentWeek() {
+  function resetWeekSubjectsBalanced() {
     const now = new Date();
-    const weekDates = getWeekDatesJalali(now);
     const todayJ = gregorianToJalali(now);
     const { index: phaseIdx } = getCurrentPhase(todayJ);
+    const weekDates = getWeekDatesJalali(now);
 
-    const virtualSessions = {};
-    const activeOrder = phaseIdx === 1
-      ? ['zist', 'shimi', 'fizik', 'riazi']
-      : (phaseIdx === 2
-        ? ['adabiat', 'arabi', 'dini', 'zist', 'shimi', 'fizik', 'riazi']
-        : ['salamat_hoviat', 'zaban', 'adabiat', 'arabi', 'dini', 'zist', 'shimi', 'fizik', 'riazi']);
+    let extraSubjs = [];
+    if (state.examMode === 'nahaee1406' && state.nahaee1406Targets.length > 0) {
+      extraSubjs = state.nahaee1406Targets
+        .map((id) => NAHAEE_BOOKS.find((b) => b.id === id))
+        .filter((b) => b && !getBookReadiness(b).isReady)
+        .map((b) => b.subjectId);
+    }
 
-    SUBJECTS.forEach((s) => {
-      const total = getSessionTotal(s.id);
-      virtualSessions[s.id] = { total, items: {} };
-      for (let i = 1; i <= total; i++) {
-        virtualSessions[s.id].items[i] = { ...getSessionEntry(s.id, i) };
+    weekDates.forEach((day) => {
+      let subj = getDefaultSubjectForDay(day.weekdayIndex, phaseIdx);
+      if (day.weekdayIndex === 6 && extraSubjs.length > 0) {
+        subj = extraSubjs[0];
       }
-    });
-
-    const cleanName = (id) => SUBJECTS.find((s) => s.id === id).name
-      .replace(' (شروع از مهر)', '').replace(' (نهایی)', '');
-
-    const pickNextVideo = (preferredIds) => {
-      for (const id of preferredIds) {
-        const vs = virtualSessions[id];
-        if (!vs) continue;
-        for (let i = 1; i <= vs.total; i++) {
-          if (!vs.items[i].video) {
-            vs.items[i].video = true;
-            return { subjId: id, sessionNum: i, name: cleanName(id) };
-          }
-        }
-      }
-      return null;
-    };
-
-    const pickPendingTest = (preferredIds) => {
-      for (const id of preferredIds) {
-        const vs = virtualSessions[id];
-        if (!vs) continue;
-        for (let i = 1; i <= vs.total; i++) {
-          if (vs.items[i].video && !vs.items[i].test) {
-            vs.items[i].test = true;
-            return { subjId: id, sessionNum: i, name: cleanName(id) };
-          }
-        }
-      }
-      return null;
-    };
-
-    const heavyList = ['riazi', 'fizik', 'shimi', 'zist'];
-    const lightList = phaseIdx === 1 ? ['zist', 'shimi', 'fizik', 'riazi'] : ['adabiat', 'arabi', 'dini', 'salamat_hoviat', 'zaban'];
-
-    weekDates.forEach((day, idx) => {
-      const prevIso = idx > 0 ? weekDates[idx - 1].iso : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
-      const shiftId = resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
-
-      const rotatedHeavy = heavyList.slice(idx % heavyList.length).concat(heavyList.slice(0, idx % heavyList.length));
-      const rotatedLight = lightList.slice(idx % lightList.length).concat(lightList.slice(0, idx % lightList.length));
-      const rotatedAll = activeOrder.slice(idx % activeOrder.length).concat(activeOrder.slice(0, idx % activeOrder.length));
-
-      if (shiftId === 'morning') {
-        const v = pickNextVideo(rotatedLight) || pickNextVideo(rotatedAll);
-        state.dailyPlans[day.iso] = v
-          ? `۱۶:۰۰ تا ۱۸:۳۰: فیلم ${v.name} — جلسه ${toPersianDigits(v.sessionNum)} (دور ۱.۳۵x) + مرور جزوه`
-          : `۱۶:۰۰ تا ۱۸:۳۰: مرور و تست تشریحی مباحث کلیدی هفته`;
-      } else if (shiftId === 'evening') {
-        const v = pickNextVideo(rotatedHeavy) || pickNextVideo(rotatedAll);
-        const t = pickPendingTest(rotatedHeavy) || pickPendingTest(rotatedAll);
-        const vStr = v ? `فیلم ${v.name} جلسه ${toPersianDigits(v.sessionNum)}` : 'مرور فرمول‌ها و جزوه';
-        const tStr = t ? `تست جلسه ${toPersianDigits(t.sessionNum)} ${t.name}` : 'حل تمرین جزوه و کتاب درسی';
-        state.dailyPlans[day.iso] = `۸:۳۰ تا ۱۱:۳۰ صبح: ${vStr} + ${tStr}`;
-      } else if (shiftId === 'night') {
-        const v = pickNextVideo(rotatedAll);
-        if (v && virtualSessions[v.subjId] && virtualSessions[v.subjId].items[v.sessionNum]) {
-          virtualSessions[v.subjId].items[v.sessionNum].test = true;
-        }
-        state.dailyPlans[day.iso] = v
-          ? `۹:۳۰ تا ۱۶:۰۰: تکمیل جلسه ${toPersianDigits(v.sessionNum)} ${v.name} (فیلم + تست مضرب ۳) | ۱۶ تا ۱۷:۳۰ چرت`
-          : `۹:۳۰ تا ۱۶:۰۰: آزمون زمان‌دار و تست مروری | ۱۶ تا ۱۷:۳۰ چرت`;
-      } else if (shiftId === 'after_night') {
-        const t = pickPendingTest(rotatedAll);
-        state.dailyPlans[day.iso] = t
-          ? `خواب تا ۱۴:۳۰ | ۱۶:۳۰ تا ۱۹:۰۰: فقط تست مضرب ۳ و مرورِ جلسه ${toPersianDigits(t.sessionNum)} ${t.name}`
-          : `خواب تا ۱۴:۳۰ | ۱۶:۳۰ تا ۱۹:۰۰: مرور سبک کتاب درسی و تست‌های قبلی (فیلم جدید ممنوع)`;
-      } else {
-        const v = pickNextVideo(rotatedHeavy) || pickNextVideo(rotatedAll);
-        const t = pickPendingTest(rotatedLight) || pickPendingTest(rotatedAll);
-        const b1 = v ? `فیلم و تمرین جلسه ${toPersianDigits(v.sessionNum)} ${v.name}` : 'جمع‌بندی و آزمون تخصصی';
-        const b2 = t ? `تست و تکمیل جلسه ${toPersianDigits(t.sessionNum)} ${t.name}` : 'مرور کتاب درسی و نکات هایلایت‌شده';
-        state.dailyPlans[day.iso] = `صبح ۹ تا ۱۱:۳۰: ${b1} | عصر ۱۶:۳۰ تا ۱۹: ${b2} | شب: وقت خانواده`;
-      }
+      state.dailySubjects[day.iso] = subj;
     });
 
     saveState();
     renderPlanner();
-    renderTodayShiftAndWeekly();
-    showToast('برنامه هفتگی دقیقاً بر اساس جلسات باقی‌مانده چیده شد 🎯');
+    renderTodayAll();
+    showToast('درس‌های هفته متعادل (و هماهنگ با فاز فعلی) چیده شد 🎯');
   }
 
   function renderAnalytics() {
@@ -986,7 +1424,7 @@
     if (totalMins === 0) {
       insights.push({
         cls: '',
-        text: 'هنوز گزارشی ثبت نکرده‌ای! امروز حتی اگر یک پارت ۳۰ دقیقه‌ای فیلم یا تست زدی، ثبتش کن تا موتور سوابق مطالعاتی‌ات روشن شود.'
+        text: 'هنوز گزارشی ثبت نکرده‌ای! در تب «امروز» بعد از تمام کردن مأموریت روزانه، دکمه «انجام شد» را بزن تا سابقه مطالعاتی‌ات شروع شود.'
       });
     } else {
       if (videoRatio > 58) {
@@ -1078,7 +1516,7 @@
         state.logs = state.logs.filter((x) => x.id !== btn.dataset.delLog);
         saveState();
         renderAnalytics();
-        renderTodayShiftAndWeekly();
+        renderTodayAll();
         showToast('رکورد حذف شد.');
       });
     });
@@ -1139,7 +1577,7 @@
       }
       state.weeklyTargetHours = val;
       saveState();
-      renderTodayShiftAndWeekly();
+      renderTodayAll();
       renderPlanner();
       showToast(`هدف هفتگی روی ${toPersianDigits(val)} ساعت تنظیم شد.`);
     });
@@ -1150,7 +1588,7 @@
       saveState();
       const payload = {
         app: 'MedPath-1407-PWA',
-        version: 3,
+        version: 4,
         exportedAtJalali: state.lastBackupAt,
         exportedAtISO: new Date().toISOString(),
         data: state
@@ -1210,7 +1648,7 @@
 
   function renderAll() {
     renderHeaderAndCountdowns();
-    renderTodayShiftAndWeekly();
+    renderTodayAll();
     renderRoadmap();
     renderPlanner();
     renderAnalytics();
@@ -1225,7 +1663,7 @@
       applyTheme();
     });
 
-    document.getElementById('auto-plan-btn').addEventListener('click', autoPlanCurrentWeek);
+    document.getElementById('reset-week-subjects-btn').addEventListener('click', resetWeekSubjectsBalanced);
     document.getElementById('history-filter').addEventListener('change', (e) => renderHistoryList(e.target.value));
 
     initPWA();
