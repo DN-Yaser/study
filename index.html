@@ -29,19 +29,24 @@
     </header>
 
     <main class="main-content">
-      <!-- پنل ۱: امروز و شیفت -->
+      <!-- پنل ۱: امروز و مأموریت زنده -->
       <section id="panel-today" class="panel active" aria-label="داشبورد امروز">
         <div class="countdown-grid" id="countdown-cards"></div>
 
+        <!-- انتخاب شیفت امروز -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">🩺 وضعیت شیفت امروز من چیه؟</h2>
+            <h2 class="card-title">🩺 شیفت امروز من چیه؟</h2>
             <span id="today-weekday-badge" class="badge badge-teal">امروز</span>
           </div>
           <div class="shift-selector" id="today-shift-selector"></div>
           <div id="shift-mentor-tip" class="tip-box"></div>
         </div>
 
+        <!-- کارت مأموریت زنده از نقشه راه و برنامه هفتگی -->
+        <div class="card mission-card" id="today-mission-card"></div>
+
+        <!-- پیشرفت هفته جاری -->
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">📊 پیشرفت هفته جاری</h2>
@@ -53,6 +58,7 @@
           <div class="split-metrics" id="weekly-split-metrics"></div>
         </div>
 
+        <!-- تایمر ضدزدگی -->
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">⏱️ تایمر مطالعه (ضدزدگی)</h2>
@@ -70,9 +76,10 @@
           </div>
         </div>
 
+        <!-- ثبت کامل سابقه مطالعاتی -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">📝 ثبت سابقه مطالعاتی (سینک با جلسات)</h2>
+            <h2 class="card-title">📝 ثبت دقیق مطالعه و تست (سینک با نقشه راه)</h2>
           </div>
           <form id="study-log-form" class="form-grid">
             <div class="form-group">
@@ -84,7 +91,7 @@
                 <label for="log-type">نوع فعالیت</label>
                 <select id="log-type" required>
                   <option value="video">🎬 دیدن فیلم (دور تند ۱.۲۵ تا ۱.۵)</option>
-                  <option value="test_m3">🧩 تست مضرب ۳ (دور اول)</option>
+                  <option value="test_m3">🧩 تست مضرب ۳ و مرور کتاب</option>
                   <option value="test_full">⚡ تست کامل / زمان‌دار</option>
                   <option value="nahaee">✍️ تشریحی و امتحان نهایی</option>
                   <option value="review">🔁 مرور جزوه و کتاب درسی</option>
@@ -92,7 +99,7 @@
               </div>
               <div class="form-group">
                 <label for="log-session-num">شماره جلسه (اختیاری)</label>
-                <input id="log-session-num" type="number" min="0" max="100" placeholder="مثلاً ۵" />
+                <input id="log-session-num" type="number" min="0" max="100" placeholder="مثلاً ۱" />
               </div>
             </div>
             <label class="sync-checkbox-row">
@@ -121,15 +128,30 @@
             </div>
             <div class="form-group">
               <label for="log-note">مبحث / فصل / یادداشت (اختیاری)</label>
-              <input id="log-note" type="text" placeholder="مثلاً: گفتار ۱ فصل قلب - پارت دوم جلسه" />
+              <input id="log-note" type="text" placeholder="مثلاً: گفتار ۱ فصل قلب - فصل ۳ دهم" />
             </div>
             <button type="submit" class="btn btn-primary btn-block">ثبت در سابقه مطالعاتی</button>
           </form>
         </div>
       </section>
 
-      <!-- پنل ۲: نقشه راه (فازها + جلسات اساتید + فصول کتاب درسی) -->
+      <!-- پنل ۲: نقشه راه (مرجع اصلی کل برنامه) -->
       <section id="panel-roadmap" class="panel" aria-label="نقشه راه و بودجه‌بندی">
+        <!-- کارت انتخاب حالت آمادگی نهایی ۱۴۰۶ vs ۱۴۰۷ + وضعیت آمادگی کتاب‌ها -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">🎓 استراتژی امتحانات نهایی (۱۴۰۶ یا ۱۴۰۷)</h2>
+            <span id="nahaee1406-countdown-badge" class="badge badge-accent">تا خرداد ۱۴۰۶</span>
+          </div>
+          <div class="subview-switch" id="exam-mode-switch">
+            <button type="button" class="subview-btn" data-exam-mode="only1407">🛡️ تمرکز کامل روی ۱۴۰۷</button>
+            <button type="button" class="subview-btn" data-exam-mode="nahaee1406">🚀 آمادگی چند درس در خرداد ۱۴۰۶</button>
+          </div>
+          <div id="exam-mode-body"></div>
+          <div id="book-readiness-summary" class="book-readiness-wrap"></div>
+        </div>
+
+        <!-- بودجه‌بندی ۴ فاز -->
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">🗺️ بودجه‌بندی ۱۹ ماهه تا کنکور ۱۴۰۷</h2>
@@ -137,14 +159,15 @@
           <div id="phases-container" class="phases-list"></div>
         </div>
 
+        <!-- پیگیری جلسات و فصول -->
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">🎯 پیگیری پیشرفت دوره‌ها و سرفصل‌ها</h2>
+            <h2 class="card-title">🎯 مرجع جلسات اساتید و فصول کتاب درسی</h2>
             <span id="roadmap-main-badge" class="badge badge-teal">۰٪</span>
           </div>
 
           <div class="subview-switch" id="roadmap-view-tabs">
-            <button type="button" class="subview-btn active" data-roadmap-view="sessions">🎬 جلسات دوره‌ها (سینک با هفته)</button>
+            <button type="button" class="subview-btn active" data-roadmap-view="sessions">🎬 جلسات اساتید (صف اصلی)</button>
             <button type="button" class="subview-btn" data-roadmap-view="chapters">📚 فصول کتاب درسی</button>
           </div>
 
@@ -164,7 +187,7 @@
 
             <div class="session-legend">
               <span><i class="dot dot-none"></i> نمانده/نخوانده</span>
-              <span><i class="dot dot-video"></i> فقط فیلم دیده</span>
+              <span><i class="dot dot-video"></i> فیلم دیده (در انتظار تست)</span>
               <span><i class="dot dot-done"></i> کامل (فیلم + تست)</span>
             </div>
 
@@ -172,21 +195,21 @@
           </div>
 
           <div id="roadmap-chapters-view" hidden>
-            <p class="muted-text">برای هر فصل کتاب درسی تیک بزن تا بدانی چند درصد سرفصل‌های نظام جدید را پوشش داده‌ای:</p>
+            <p class="muted-text">همزمان که جلسات را می‌بینی، مباحث و فصل‌های تدریس‌شده در کتاب درسی را هم اینجا تیک بزن تا سیستم بفهمد کدام کتاب برای نهایی آماده شده:</p>
             <div id="subject-tabs" class="chip-tabs"></div>
             <div id="chapter-list" class="chapter-list"></div>
           </div>
         </div>
       </section>
 
-      <!-- پنل ۳: برنامه هفتگی جلسه‌محور و شیفت بیمارستان -->
+      <!-- پنل ۳: برنامه هفتگی (فراخوانی زنده از نقشه راه) -->
       <section id="panel-planner" class="panel" aria-label="برنامه هفتگی">
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">🏥 برنامه هفتگی جلسه‌ای و شیفت</h2>
-            <button id="auto-plan-btn" type="button" class="mini-btn active">چیدمان هوشمند جلسات</button>
+            <h2 class="card-title">📅 برنامه هفتگی (زنده از نقشه راه)</h2>
+            <button id="reset-week-subjects-btn" type="button" class="mini-btn active">چیدمان متعادل درس‌ها</button>
           </div>
-          <p class="muted-text">شیفت هر روز را انتخاب کن؛ دکمه «چیدمان هوشمند» دقیقاً بر اساس جلسات باقی‌مانده‌ات در نقشه راه، برنامه هر شیفت را می‌چیند.</p>
+          <p class="muted-text">هر روز «شیفت» و «درس» را انتخاب کن؛ کار دقیق (شماره جلسه، فیلم یا تست و مبحث کتاب) خودکار از <strong>نقشه راه</strong> خوانده می‌شود و تا تکمیلش، به جلسه بعدی نمی‌رود.</p>
           <div id="weekly-planner-list" class="planner-list"></div>
         </div>
       </section>
