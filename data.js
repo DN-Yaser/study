@@ -1,5 +1,6 @@
 (function (global) {
   const EXAM_DATES = {
+    nahaee1406: { jy: 1406, jm: 3, jd: 1 },
     phase1End: { jy: 1406, jm: 5, jd: 31 },
     nahaee1407: { jy: 1407, jm: 3, jd: 1 },
     konkoor1407: { jy: 1407, jm: 4, jd: 15 }
@@ -10,56 +11,41 @@
       id: 'morning',
       title: '☀️ شیفت صبح (۶:۳۰ تا ۱۴:۳۰)',
       studyWindow: '۱۶:۰۰ تا ۱۸:۳۰',
-      targetMin: 120,
-      targetMax: 150,
       avgHours: 2.25,
       shortTarget: '۲ تا ۲.۵ ساعت (عصر)',
-      defaultPlan: '۱۶:۰۰ تا ۱۸:۳۰: دیدن ۱ پارت فیلم (دور تند ۱.۳۵x) + مرور جزوه همان جلسه',
-      tip: 'بعد از رسیدن در ۱۴:۳۰، یک ساعت ناهار و استراحت کن؛ تایم ۱۶:۰۰ تا ۱۸:۳۰ برای پیش بردن پارت فیلم عالیه و شب کنار خانواده‌ای.'
+      tip: 'بعد از رسیدن در ۱۴:۳۰ یک ساعت استراحت کن؛ پنجره ۱۶:۰۰ تا ۱۸:۳۰ برای دیدن فیلم یا مرور عالیه و شب کنار خانواده‌ای.'
     },
     evening: {
       id: 'evening',
       title: '🌤️ شیفت عصر (۱۲:۳۰ تا ۲۰:۳۰)',
       studyWindow: '۸:۳۰ تا ۱۱:۳۰ صبح',
-      targetMin: 150,
-      targetMax: 180,
       avgHours: 2.75,
       shortTarget: '۲.۵ تا ۳ ساعت (صبح)',
-      defaultPlan: '۸:۳۰ تا ۱۱:۳۰ صبح: پارت فیلم مبحث سنگین (ریاضی/فیزیک) + حل مثال‌های جزوه',
-      tip: 'بهترین انرژی‌ات صبح قبل از حرکت در ۱۲:۳۰ است! ساعت ۲۱ که برمی‌گردی دیگر درس سنگین نخوان و بخواب.'
+      tip: 'بهترین انرژی‌ات صبح قبل از حرکت در ۱۲:۳۰ است! ساعت ۲۱ که برمی‌گردی دیگر درس سنگین نخوان.'
     },
     night: {
       id: 'night',
       title: '🌌 شیفت شب (۱۸:۳۰ تا ۸:۳۰)',
       studyWindow: '۹:۳۰ تا ۱۶:۰۰ (قبل شیفت)',
-      targetMin: 180,
-      targetMax: 210,
       avgHours: 3.25,
       shortTarget: '۳ تا ۳.۵ ساعت (قبل حرکت)',
-      defaultPlan: 'صبح و ظهر: تکمیل ۱ جلسه کامل (فیلم + تست مضرب ۳) | ۱۶:۰۰ تا ۱۷:۳۰: چرت قبل شیفت',
-      tip: 'تایم قبل از ۱۸:۳۰ یک فرصت طلایی است؛ فقط حتماً ساعت ۱۶ تا ۱۷:۳۰ یک چرت سبک بزن که در بخش کم نیاوری.'
+      tip: 'قبل از ۱۸:۳۰ وقت طلایی داری؛ حتماً ۱۶:۰۰ تا ۱۷:۳۰ یک چرت سبک بزن تا در بخش کم نیاوری.'
     },
     after_night: {
       id: 'after_night',
       title: '🛌 بعد شبکاری (ورود ۸:۳۰)',
       studyWindow: '۱۶:۳۰ تا ۱۹:۰۰ (بعد خواب)',
-      targetMin: 120,
-      targetMax: 150,
       avgHours: 2.25,
       shortTarget: '۲ تا ۲.۵ ساعت (عصر)',
-      defaultPlan: '۹:۰۰ تا ۱۴:۳۰ خواب کامل! | ۱۶:۳۰ تا ۱۹:۰۰: فقط تست مضرب ۳ و مرورِ جلساتی که فیلمش را دیده‌ای',
-      tip: 'مطلقاً صبحِ برگشت از شبکاری درس نخوان! بعد از خواب کامل عصر فقط تست بزن و یادگیری فیلم جدید نگذار.'
+      tip: 'صبح تا ۱۴:۳۰ فقط خواب کامل! عصر روی تست و مرور جلساتی که فیلمشان را دیده‌ای تمرکز کن.'
     },
     off_full: {
       id: 'off_full',
       title: '🔋 کاملاً آف (آزاد)',
       studyWindow: 'صبح ۹ تا ۱۱:۳۰ + عصر ۱۶:۳۰ تا ۱۹',
-      targetMin: 270,
-      targetMax: 300,
       avgHours: 4.75,
       shortTarget: '۴.۵ تا ۵ ساعت (۲ بلوک)',
-      defaultPlan: 'بلوک ۱ (۹ تا ۱۱:۳۰): فیلم + تمرین جلسه جدید | بلوک ۲ (۱۶:۳۰ تا ۱۹): تست و تکمیل جلسه معوقه',
-      tip: 'بین دو بلوک ۴-۵ ساعت وقت آزاد برای زن و بچه و کارهای خانه داری؛ اگر خسته بودی می‌توانی سبک‌تر بگیری.'
+      tip: 'بین دو بلوک ۴-۵ ساعت وقت آزاد برای زن و بچه و کارهای خانه داری.'
     }
   };
 
@@ -75,6 +61,26 @@
     { id: 'salamat_hoviat', name: 'سلامت و هویت (نهایی)', teacher: 'کتاب و جمع‌بندی نهایی', group: 'عمومی', color: '#64748b', totalSessions: 10 }
   ];
 
+  // نگاشت دقیق کتاب‌های نهایی برای پایش خودکار آمادگی امتحان ۱۴۰۶ و ۱۴۰۷
+  const NAHAEE_BOOKS = [
+    { id: 'book_zist11', title: 'زیست ۲ (یازدهم)', grade: 'یازدهم', subjectId: 'zist', prefix: 'z11_' },
+    { id: 'book_shimi11', title: 'شیمی ۲ (یازدهم)', grade: 'یازدهم', subjectId: 'shimi', prefix: 's11_' },
+    { id: 'book_farsi11', title: 'فارسی ۲ (یازدهم)', grade: 'یازدهم', subjectId: 'adabiat', prefix: 'ad11_' },
+    { id: 'book_arabi11', title: 'عربی ۲ (یازدهم)', grade: 'یازدهم', subjectId: 'arabi', prefix: 'ar11_' },
+    { id: 'book_dini11', title: 'دینی ۲ (یازدهم)', grade: 'یازدهم', subjectId: 'dini', prefix: 'dn11_' },
+    { id: 'book_zaban11', title: 'زبان ۲ (یازدهم)', grade: 'یازدهم', subjectId: 'zaban', prefix: 'zb11_' },
+    { id: 'book_zist12', title: 'زیست ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'zist', prefix: 'z12_' },
+    { id: 'book_shimi12', title: 'شیمی ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'shimi', prefix: 's12_' },
+    { id: 'book_fizik12', title: 'فیزیک ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'fizik', prefix: 'f12_' },
+    { id: 'book_riazi12', title: 'ریاضی ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'riazi', prefix: 'r12_' },
+    { id: 'book_farsi12', title: 'فارسی ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'adabiat', prefix: 'ad12_' },
+    { id: 'book_arabi12', title: 'عربی ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'arabi', prefix: 'ar12_' },
+    { id: 'book_dini12', title: 'دینی ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'dini', prefix: 'dn12_' },
+    { id: 'book_zaban12', title: 'زبان ۳ (دوازدهم)', grade: 'دوازدهم', subjectId: 'zaban', prefix: 'zb12_' },
+    { id: 'book_salamat', title: 'سلامت و بهداشت (دوازدهم)', grade: 'دوازدهم', subjectId: 'salamat_hoviat', prefix: 'sh_' },
+    { id: 'book_hoviat', title: 'هویت اجتماعی (دوازدهم)', grade: 'دوازدهم', subjectId: 'salamat_hoviat', prefix: 'hv_' }
+  ];
+
   const PHASES = [
     {
       id: 'phase1',
@@ -82,12 +88,12 @@
       range: 'آذر ۱۴۰۵ تا پایان مرداد ۱۴۰۶ (۸.۵ ماه)',
       start: { jy: 1405, jm: 9, jd: 1 },
       end: { jy: 1406, jm: 5, jd: 31 },
-      desc: 'تمرکز ۱۰۰٪ روی بستن ۴۰ جلسه عظیمی، فراهانی، یحیوی و کرمی (با دور تند ۱.۳۵ تا ۱.۵x) + تست مضرب ۳. سراغ عمومی‌ها نرو!',
+      desc: 'تمرکز ۱۰۰٪ روی بستن ۴۰ جلسه عظیمی، فراهانی، یحیوی و کرمی + تست مضرب ۳. اگر حالت آمادگی ۱۴۰۶ را فعال کنی، برای درس‌های انتخابی‌ات پارت تشریحی هم گذاشته می‌شود.',
       milestones: [
         { id: 'p1_m1', text: 'استعلام سوابق تحصیلی دیپلم ۹۰-۹۱ در my.medu.ir' },
         { id: 'p1_m2', text: 'تهیه جزوه‌های پرینت‌شده هر ۴ استاد (بدون جزوه‌نویسی طولانی)' },
         { id: 'p1_m3', text: 'رسیدن به جلسه ۲۰ در هر ۴ درس تخصصی تا پایان فروردین ۱۴۰۶' },
-        { id: 'p1_m4', text: 'بررسی شرکت اختیاری در ۱-۲ درس نهایی خرداد ۱۴۰۶ (در صورت آمادگی)' },
+        { id: 'p1_m4', text: 'شرکت در درس‌های آماده‌شده نهایی خرداد ۱۴۰۶ (برای سبک‌کردن ۱۴۰۷)' },
         { id: 'p1_m5', text: 'تکمیل هر ۱۶۰ جلسه ۴ دوره تخصصی تا ۳۱ مرداد ۱۴۰۶' }
       ]
     },
@@ -263,6 +269,7 @@
     EXAM_DATES,
     SHIFT_TYPES,
     SUBJECTS,
+    NAHAEE_BOOKS,
     PHASES,
     CURRICULUM,
     NAHAEE_EXAMS
