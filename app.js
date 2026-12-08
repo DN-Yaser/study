@@ -14,6 +14,8 @@
     weeklyTargetHours: 20,
     logs: [],
     chapters: {},
+    sessions: {},
+    subjectSessionCounts: {},
     milestones: {},
     dailyShifts: {},
     dailyPlans: {},
@@ -23,6 +25,8 @@
 
   let state = loadState();
   let activeSubjectTab = 'zist';
+  let activeSessionSubjectTab = 'zist';
+  let activeRoadmapView = 'sessions';
   let timerState = loadTimerState();
   let deferredInstallPrompt = null;
 
@@ -41,6 +45,8 @@
         ...parsed,
         logs: Array.isArray(parsed.logs) ? parsed.logs : [],
         chapters: parsed.chapters || {},
+        sessions: parsed.sessions || {},
+        subjectSessionCounts: parsed.subjectSessionCounts || {},
         milestones: parsed.milestones || {},
         dailyShifts: shifts,
         dailyPlans: parsed.dailyPlans || {},
@@ -88,9 +94,58 @@
     return { index: 4, phase: PHASES[3] };
   }
 
+  function getSessionTotal(subjId) {
+    const subj = SUBJECTS.find((s) => s.id === subjId);
+    return Number(state.subjectSessionCounts[subjId]) || (subj ? subj.totalSessions : 40);
+  }
+
+  function getSessionEntry(subjId, num) {
+    return (state.sessions[subjId] && state.sessions[subjId][num]) || { video: false, test: false };
+  }
+
+  function setSessionPart(subjId, num, part, value) {
+    if (!state.sessions[subjId]) state.sessions[subjId] = {};
+    const prev = state.sessions[subjId][num] || { video: false, test: false };
+    state.sessions[subjId][num] = { ...prev, [part]: value };
+  }
+
+  function getSubjectSessionStats(subjId) {
+    const total = getSessionTotal(subjId);
+    let videoDone = 0;
+    let testDone = 0;
+    let fullyDone = 0;
+    let nextVideo = null;
+    let pendingTest = null;
+    let nextIncomplete = null;
+
+    for (let i = 1; i <= total; i++) {
+      const st = getSessionEntry(subjId, i);
+      if (st.video) videoDone++;
+      if (st.test) testDone++;
+      if (st.video && st.test) fullyDone++;
+      if (!st.video && nextVideo === null) nextVideo = i;
+      if (st.video && !st.test && pendingTest === null) pendingTest = i;
+      if (!(st.video && st.test) && nextIncomplete === null) nextIncomplete = i;
+    }
+
+    return {
+      total,
+      videoDone,
+      testDone,
+      fullyDone,
+      nextVideo,
+      pendingTest,
+      nextIncomplete: nextIncomplete || total
+    };
+  }
+
   function getYesterdayISO(date = new Date()) {
     const y = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
     return formatJalaliISO(gregorianToJalali(y));
+  }
+
+  function getPersianSaturdayOffset(date) {
+    return (date.getDay() + 1) % 7;
   }
 
   function resolveShiftForDay(iso, prevDayIso, weekdayIndex) {
@@ -158,7 +213,7 @@
     document.getElementById('phase-pill').textContent = `فاز ${toPersianDigits(index)} از ۴`;
 
     const dPhase1 = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.phase1End));
-    const dNahaee = Math.max(0, daysBetweenJalali(todayJ, finalDate()));
+    const dNahaee = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.nahaee1407));
     const dKonkoor = Math.max(0, daysBetweenJalali(todayJ, EXAM_DATES.konkoor1407));
 
     document.getElementById('countdown-cards').innerHTML = `
@@ -168,7 +223,7 @@
       </div>
       <div class="countdown-box">
         <span class="countdown-num">${toPersianDigits(dNahaee)}</span>
-        <span class="countdown-label">روز تا نهایی ${toPersianDigits(finalYear())}</span>
+        <span class="countdown-label">روز تا نهایی ۱۴۰۷</span>
       </div>
       <div class="countdown-box">
         <span class="countdown-num">${toPersianDigits(dKonkoor)}</span>
@@ -221,7 +276,7 @@
     const customPlan = state.dailyPlans[todayISO];
     document.getElementById('shift-mentor-tip').innerHTML = `
       <strong>⏰ پنجره طلایی مطالعه: ${escapeHtml(shiftObj.studyWindow)}</strong> (هدف: ${escapeHtml(shiftObj.shortTarget)})<br>
-      <strong>🎬 جلسه‌های امروز:</strong> ${todaySessionsHtml(todayISO)}<strong>🧩 تست و مرور:</strong> ${escapeHtml(customPlan || PRACTICE_TXT[currentShift])}<br>
+      <strong>پیشنهاد امروز:</strong> ${escapeHtml(customPlan || shiftObj.defaultPlan)}<br>
       <span style="color: var(--text-muted)">💡 ${escapeHtml(shiftObj.tip)}</span>
     `;
 
@@ -356,11 +411,27 @@
     setInterval(updateTimerUI, 1000);
   }
 
+  function syncSessionInputSuggestion() {
+    const subjId = document.getElementById('log-subject').value;
+    const type = document.getElementById('log-type').value;
+    const stats = getSubjectSessionStats(subjId);
+    const numInput = document.getElementById('log-session-num');
+    if (type === 'video') {
+      numInput.value = stats.nextVideo || stats.nextIncomplete;
+    } else {
+      numInput.value = stats.pendingTest || stats.nextIncomplete;
+    }
+  }
+
   function initLogForm() {
     const select = document.getElementById('log-subject');
     select.innerHTML = SUBJECTS.map(
       (s) => `<option value="${s.id}">${s.name} — ${s.teacher}</option>`
     ).join('');
+
+    select.addEventListener('change', syncSessionInputSuggestion);
+    document.getElementById('log-type').addEventListener('change', syncSessionInputSuggestion);
+    syncSessionInputSuggestion();
 
     const dateInput = document.getElementById('log-date');
     dateInput.addEventListener('input', () => { dateInput.dataset.touched = '1'; });
@@ -369,6 +440,8 @@
       e.preventDefault();
       const subjectId = select.value;
       const type = document.getElementById('log-type').value;
+      const sessionNum = parseInt(toEnglishDigits(document.getElementById('log-session-num').value || '0'), 10) || 0;
+      const shouldSync = document.getElementById('log-session-sync').checked;
       const minutes = parseInt(toEnglishDigits(document.getElementById('log-minutes').value), 10);
       const parsedDate = parseJalaliISO(dateInput.value);
       const tests = parseInt(toEnglishDigits(document.getElementById('log-tests').value || '0'), 10) || 0;
@@ -392,6 +465,7 @@
         id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         subjectId,
         type,
+        sessionNum: sessionNum > 0 ? sessionNum : null,
         minutes,
         tests,
         correct,
@@ -401,18 +475,30 @@
       };
 
       state.logs.unshift(logEntry);
-      saveState();
 
+      let syncedMsg = '';
+      if (shouldSync && sessionNum > 0 && sessionNum <= getSessionTotal(subjectId)) {
+        if (type === 'video') {
+          setSessionPart(subjectId, sessionNum, 'video', true);
+          syncedMsg = ` (فیلم جلسه ${toPersianDigits(sessionNum)} تیک خورد)`;
+        } else {
+          setSessionPart(subjectId, sessionNum, 'test', true);
+          syncedMsg = ` (تست/مرور جلسه ${toPersianDigits(sessionNum)} تیک خورد)`;
+        }
+      }
+
+      saveState();
       document.getElementById('log-tests').value = '0';
       document.getElementById('log-correct').value = '0';
       document.getElementById('log-note').value = '';
+      syncSessionInputSuggestion();
       renderTodayShiftAndWeekly();
-      showToast('مطالعه در سوابق تو ثبت شد ✅');
+      renderRoadmap();
+      showToast(`مطالعه ثبت شد${syncedMsg} ✅`);
     });
   }
 
   function renderRoadmap() {
-    renderFinalCard();
     const todayJ = gregorianToJalali(new Date());
     const { phase: currentPhase } = getCurrentPhase(todayJ);
 
@@ -451,6 +537,140 @@
       });
     });
 
+    document.querySelectorAll('#roadmap-view-tabs .subview-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.roadmapView === activeRoadmapView);
+    });
+    document.getElementById('roadmap-sessions-view').hidden = activeRoadmapView !== 'sessions';
+    document.getElementById('roadmap-chapters-view').hidden = activeRoadmapView !== 'chapters';
+
+    if (activeRoadmapView === 'sessions') {
+      renderSessionsView(todayJ);
+    } else {
+      renderChaptersView();
+    }
+  }
+
+  function renderSessionsView(todayJ) {
+    let specTotal = 0;
+    let specDone = 0;
+    let specVideos = 0;
+    SUBJECTS.filter((s) => s.group === 'تخصصی').forEach((s) => {
+      const st = getSubjectSessionStats(s.id);
+      specTotal += st.total;
+      specDone += st.fullyDone;
+      specVideos += st.videoDone;
+    });
+
+    const specPct = specTotal ? Math.round((specDone / specTotal) * 100) : 0;
+    document.getElementById('roadmap-main-badge').textContent = `تخصصی: ${toPersianDigits(specDone)} از ${toPersianDigits(specTotal)} جلسه (${toPersianDigits(specPct)}٪)`;
+
+    const daysLeftPhase1 = Math.max(7, daysBetweenJalali(todayJ, EXAM_DATES.phase1End));
+    const weeksLeft = daysLeftPhase1 / 7;
+    const remainingSpec = Math.max(0, specTotal - specDone);
+    const paceNeeded = (remainingSpec / weeksLeft).toFixed(1);
+
+    document.getElementById('sessions-pace-summary').innerHTML = `
+      <strong>📌 ریتم مورد نیاز تا پایان مرداد ۱۴۰۶:</strong> از <strong>${toPersianDigits(specTotal)} جلسه تخصصی</strong>، تا الان <strong>${toPersianDigits(specDone)} جلسه</strong> کامل (و ${toPersianDigits(specVideos)} فیلم) زده شده.<br>
+      برای اتمام در ${toPersianDigits(Math.round(weeksLeft))} هفته باقی‌مانده: میانگین <strong>${toPersianDigits(paceNeeded)} جلسه در هفته</strong> لازم است.
+    `;
+
+    const tabsEl = document.getElementById('session-subject-tabs');
+    tabsEl.innerHTML = SUBJECTS.map((s) => {
+      const st = getSubjectSessionStats(s.id);
+      return `
+        <button type="button" class="chip-tab ${s.id === activeSessionSubjectTab ? 'active' : ''}" data-sess-subj="${s.id}">
+          ${s.name.replace(' (نهایی)', '').replace(' (شروع از مهر)', '')} (${toPersianDigits(st.fullyDone)}/${toPersianDigits(st.total)})
+        </button>
+      `;
+    }).join('');
+
+    tabsEl.querySelectorAll('.chip-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSessionSubjectTab = btn.dataset.sessSubj;
+        renderRoadmap();
+      });
+    });
+
+    const subjObj = SUBJECTS.find((s) => s.id === activeSessionSubjectTab);
+    const stats = getSubjectSessionStats(activeSessionSubjectTab);
+    document.getElementById('session-count-input').value = stats.total;
+
+    const currentNum = stats.nextIncomplete;
+    const curState = getSessionEntry(activeSessionSubjectTab, currentNum);
+
+    document.getElementById('session-current-card').innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong>${subjObj.name} — جلسه در نوبت: ${toPersianDigits(currentNum)} از ${toPersianDigits(stats.total)}</strong>
+        <span class="badge badge-teal">${subjObj.teacher}</span>
+      </div>
+      <div class="current-session-actions">
+        <button type="button" class="btn ${curState.video ? 'btn-primary' : 'btn-secondary'}" data-toggle-cur="video">
+          ${curState.video ? '✓ فیلم دیده شد' : '🎬 فیلم را دیدم'}
+        </button>
+        <button type="button" class="btn ${curState.test ? 'btn-primary' : 'btn-secondary'}" data-toggle-cur="test">
+          ${curState.test ? '✓ تست/مرور کامل' : '🧩 تست و مرور زدم'}
+        </button>
+      </div>
+    `;
+
+    document.querySelectorAll('[data-toggle-cur]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const part = btn.dataset.toggleCur;
+        const cur = getSessionEntry(activeSessionSubjectTab, currentNum);
+        setSessionPart(activeSessionSubjectTab, currentNum, part, !cur[part]);
+        saveState();
+        syncSessionInputSuggestion();
+        renderRoadmap();
+      });
+    });
+
+    const gridEl = document.getElementById('session-grid');
+    let tiles = '';
+    for (let i = 1; i <= stats.total; i++) {
+      const st = getSessionEntry(activeSessionSubjectTab, i);
+      let cls = '';
+      let subLabel = 'نمانده';
+      if (st.video && st.test) {
+        cls = 'is-done';
+        subLabel = 'کامل ✓';
+      } else if (st.video) {
+        cls = 'has-video';
+        subLabel = 'فیلم';
+      } else if (st.test) {
+        cls = 'has-video';
+        subLabel = 'تست';
+      }
+      tiles += `
+        <button type="button" class="session-tile ${cls}" data-tile-num="${i}">
+          <span>${toPersianDigits(i)}</span>
+          <small>${subLabel}</small>
+        </button>
+      `;
+    }
+    gridEl.innerHTML = tiles;
+
+    gridEl.querySelectorAll('.session-tile').forEach((tile) => {
+      tile.addEventListener('click', () => {
+        const num = Number(tile.dataset.tileNum);
+        const st = getSessionEntry(activeSessionSubjectTab, num);
+        if (!st.video && !st.test) {
+          setSessionPart(activeSessionSubjectTab, num, 'video', true);
+          setSessionPart(activeSessionSubjectTab, num, 'test', false);
+        } else if (st.video && !st.test) {
+          setSessionPart(activeSessionSubjectTab, num, 'video', true);
+          setSessionPart(activeSessionSubjectTab, num, 'test', true);
+        } else {
+          setSessionPart(activeSessionSubjectTab, num, 'video', false);
+          setSessionPart(activeSessionSubjectTab, num, 'test', false);
+        }
+        saveState();
+        syncSessionInputSuggestion();
+        renderRoadmap();
+      });
+    });
+  }
+
+  function renderChaptersView() {
     let totalChecks = 0;
     let doneChecks = 0;
     Object.values(CURRICULUM).forEach((chapters) => {
@@ -464,12 +684,12 @@
       });
     });
     const totalPct = totalChecks ? Math.round((doneChecks / totalChecks) * 100) : 0;
-    document.getElementById('curriculum-total-badge').textContent = `پیشرفت کل: ${toPersianDigits(totalPct)}٪`;
+    document.getElementById('roadmap-main-badge').textContent = `فصول: ${toPersianDigits(totalPct)}٪`;
 
     const tabsEl = document.getElementById('subject-tabs');
     tabsEl.innerHTML = SUBJECTS.map((s) => `
       <button type="button" class="chip-tab ${s.id === activeSubjectTab ? 'active' : ''}" data-subj="${s.id}">
-        ${s.name.replace(' (نهایی)', '')}
+        ${s.name.replace(' (نهایی)', '').replace(' (شروع از مهر)', '')}
       </button>
     `).join('');
 
@@ -489,13 +709,12 @@
     ];
 
     const listEl = document.getElementById('chapter-list');
-    renderSessionGrid();
     listEl.innerHTML = chapters.map((ch) => {
       const st = state.chapters[ch.id] || {};
       return `
         <div class="chapter-row">
           <div class="chapter-title-row">
-            <span class="chapter-name">${ch.name}${sessLabel(activeSubjectTab, ch.id)}</span>
+            <span class="chapter-name">${ch.name}</span>
             ${ch.tag ? `<span class="badge ${ch.tag === 'اولویت اول' ? 'badge-warn' : 'badge-accent'}">${ch.tag}</span>` : ''}
           </div>
           <div class="chapter-stages">
@@ -516,433 +735,211 @@
         const stage = btn.dataset.stage;
         if (!state.chapters[chId]) state.chapters[chId] = {};
         state.chapters[chId][stage] = !state.chapters[chId][stage];
-        if (stage === 'video') setChapterVideo(activeSubjectTab, chId, state.chapters[chId].video);
         saveState();
         renderRoadmap();
       });
     });
   }
 
-  /* ===================== موتور برنامه‌ریزی جلسه‌ای ===================== */
-  const fa = toPersianDigits;
-  const VIDEO_MIN = { morning: 100, evening: 110, night: 130, after_night: 0, off_full: 200 };
-  const PRACTICE_MIN = { morning: 45, evening: 70, night: 75, after_night: 135, off_full: 105 };
-  const PRACTICE_TXT = {
-    morning: '۴۵ دقیقه مرور جزوه و کتاب درسی',
-    evening: 'حدود ۱ ساعت تست آموزشی همان مبحث',
-    night: '۱.۵ ساعت تست مضرب ۳ | چرت ۱۶ تا ۱۷:۳۰',
-    after_night: 'خواب تا ۱۴:۳۰ | عصر فقط تست مضرب ۳ و مرور (یادگیری سنگین ممنوع)',
-    off_full: 'بلوک عصر (۱۶:۳۰ تا ۱۹): تست مروری | شب: وقت خانواده'
-  };
-  const BUFFER_DAYS = 10;
-  const CRIT = 'نهایی ۶۰٪';
-  const sbj = (id) => SUBJECTS.find((s) => s.id === id);
-  const cfgN = (id) => Math.max(1, parseInt(state.cfg.sessions[id], 10) || sbj(id).sessions);
-  const cfgSpeed = (id) => Number(state.cfg.speed[id]) || sbj(id).speed;
-  const sessLen = (id) => Math.max(20, Math.round(((Number(state.cfg.sessionHours) || 3.5) * 60) / cfgSpeed(id)));
-  const doneSet = (id) => new Set(state.sessions[id] || []);
-  const finalYear = () => (state.finalTarget === '1406' ? '1406' : '1407');
-
-  function finalDate() {
-    const y = finalYear();
-    return parseJalaliISO(state.nahaeeDates[y] || '') || (y === '1406' ? EXAM_DATES.nahaee1406 : EXAM_DATES.nahaee1407);
-  }
-
-  function ensureStateShape() {
-    state.cfg = state.cfg || {};
-    if (!state.cfg.sessionHours) state.cfg.sessionHours = 3.5;
-    state.cfg.sessions = state.cfg.sessions || {};
-    state.cfg.speed = state.cfg.speed || {};
-    state.nahaeeDates = state.nahaeeDates || {};
-    if (!Array.isArray(state.finals1406)) state.finals1406 = [];
-    if (!state.finalTarget) state.finalTarget = '1407';
-    if (!state.sessions) {
-      state.sessions = {};
-      SUBJECTS.forEach((s) => {
-        const set = new Set();
-        chapterRanges(s.id).forEach((r) => {
-          if ((state.chapters[r.ch.id] || {}).video) for (let i = r.from; i <= r.to; i++) set.add(i);
-        });
-        state.sessions[s.id] = [...set];
+  function initRoadmapEvents() {
+    document.querySelectorAll('#roadmap-view-tabs .subview-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeRoadmapView = btn.dataset.roadmapView;
+        renderRoadmap();
       });
-      state.dailyPlans = {};
-      state.weekPlan = null;
-    }
-  }
-
-  function chapterRanges(id) {
-    const chs = CURRICULUM[id] || [];
-    const n = cfgN(id);
-    const k = chs.length || 1;
-    const base = Math.floor(n / k);
-    const extra = n % k;
-    let cur = 1;
-    return chs.map((ch, i) => {
-      const cnt = base + (i < extra ? 1 : 0);
-      const r = { ch, from: cur, to: cur + cnt - 1, cnt };
-      cur += cnt;
-      return r;
     });
-  }
 
-  function syncChapters(id) {
-    const s = doneSet(id);
-    chapterRanges(id).forEach((r) => {
-      if (r.cnt === 0) return;
-      let all = true;
-      for (let i = r.from; i <= r.to; i++) if (!s.has(i)) { all = false; break; }
-      (state.chapters[r.ch.id] = state.chapters[r.ch.id] || {}).video = all;
-    });
-  }
-
-  function setSession(id, num, val) {
-    const s = doneSet(id);
-    if (val) s.add(num); else s.delete(num);
-    state.sessions[id] = [...s].sort((a, b) => a - b);
-    syncChapters(id);
-  }
-
-  function setChapterVideo(id, chId, val) {
-    const r = chapterRanges(id).find((x) => x.ch.id === chId);
-    if (!r || r.cnt === 0) return;
-    const s = doneSet(id);
-    for (let i = r.from; i <= r.to; i++) { if (val) s.add(i); else s.delete(i); }
-    state.sessions[id] = [...s].sort((a, b) => a - b);
-    syncChapters(id);
-  }
-
-  function sessLabel(id, chId) {
-    const r = chapterRanges(id).find((x) => x.ch.id === chId);
-    if (!r || r.cnt === 0) return '';
-    const t = r.cnt === 1 ? `جلسه ${fa(r.from)}` : `جلسه ${fa(r.from)} تا ${fa(r.to)}`;
-    return ` <small class="sess-range">(${t})</small>`;
-  }
-
-  // پنجره زمانی و ترتیب جلسات هر درس (ترتیب نسبت به امروز بر حسب «روز»)
-  function subjectPlan(id, todayJ, weekEndOff) {
-    const n = cfgN(id);
-    const done = doneSet(id);
-    const P = {};
-    PHASES.forEach((p) => { P[p.id] = p; });
-    const win = (a, b) => ({ s: daysBetweenJalali(todayJ, a), e: daysBetweenJalali(todayJ, b) });
-    let w;
-    if (sbj(id).group === 'تخصصی') w = win(P.phase1.start, P.phase1.end);
-    else if (id === 'salamat_hoviat') w = win(P.phase3.start, P.phase3.end);
-    else w = win(P.phase2.start, P.phase2.end);
-    let order = Array.from({ length: n }, (_, i) => i + 1);
-    if (finalYear() === '1406' && state.finals1406.includes(id)) {
-      const crit = [];
-      const rest = [];
-      chapterRanges(id).forEach((r) => {
-        for (let i = r.from; i <= r.to; i++) (r.ch.tag === CRIT ? crit : rest).push(i);
-      });
-      if (crit.some((i) => !done.has(i))) {
-        order = crit;
-        w = { s: daysBetweenJalali(todayJ, P.phase1.start), e: daysBetweenJalali(todayJ, finalDate()) - BUFFER_DAYS };
-      } else {
-        order = rest;
+    document.getElementById('save-session-count-btn').addEventListener('click', () => {
+      const val = parseInt(toEnglishDigits(document.getElementById('session-count-input').value), 10);
+      if (!val || val < 1 || val > 100) {
+        showToast('عدد معتبر بین ۱ تا ۱۰۰ وارد کن.');
+        return;
       }
-    }
-    const pending = order.filter((i) => !done.has(i));
-    const weeksLeft = Math.max(1, Math.ceil((w.e - (weekEndOff - 6) + 1) / 7));
-    let quota;
-    if (weekEndOff < w.s) quota = 0;
-    else if (weekEndOff >= w.e) quota = pending.length;
-    else quota = Math.floor(pending.length / weeksLeft + 0.7);
-    return { order, pending, quota: Math.min(quota, pending.length), win: w };
-  }
-
-  function weekShiftIds(now, weekDates) {
-    return weekDates.map((day, idx) => {
-      const prevIso = idx > 0 ? weekDates[idx - 1].iso
-        : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
-      return resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
-    });
-  }
-
-  function getWeekPlan(weekDates, todayJ, todayIdx) {
-    const key = weekDates[0].iso;
-    const sig = JSON.stringify([state.finalTarget, [...state.finals1406].sort(), state.cfg, state.nahaeeDates]);
-    if (state.weekPlan && state.weekPlan.key === key && state.weekPlan.sig === sig) return state.weekPlan;
-    const byId = {};
-    SUBJECTS.forEach((s) => {
-      const p = subjectPlan(s.id, todayJ, 6 - todayIdx);
-      byId[s.id] = p.pending.slice(0, p.quota);
-    });
-    state.weekPlan = { key, sig, byId };
-    saveState();
-    return state.weekPlan;
-  }
-
-  // چیدن جلسات هفته روی روزها بر اساس دقایق فیلمِ هر شیفت (جلسه بلند بین چند روز «بخش‌بخش» می‌شود)
-  function getSchedule(now) {
-    const weekDates = getWeekDatesJalali(now);
-    const todayJ = gregorianToJalali(now);
-    const todayIdx = (weekDates.find((d) => d.isToday) || { weekdayIndex: 0 }).weekdayIndex;
-    const wp = getWeekPlan(weekDates, todayJ, todayIdx);
-    const shifts = weekShiftIds(now, weekDates);
-    const ids = SUBJECTS.map((s) => s.id).filter((id) => (wp.byId[id] || []).length);
-    const seq = [];
-    for (let r = 0, more = true; more; r++) {
-      more = false;
-      ids.forEach((id) => {
-        const num = wp.byId[id][r];
-        if (num) { seq.push({ id, num, left: sessLen(id), parts: [] }); more = true; }
-      });
-    }
-    const days = weekDates.map((d, i) => ({ day: d, shiftId: shifts[i], items: [] }));
-    let qi = 0;
-    days.forEach((d) => {
-      let cap = VIDEO_MIN[d.shiftId];
-      while (cap > 0 && qi < seq.length) {
-        const it = seq[qi];
-        const take = Math.min(cap, it.left);
-        const entry = { id: it.id, num: it.num, min: take };
-        it.parts.push(entry);
-        d.items.push(entry);
-        it.left -= take;
-        cap -= take;
-        if (it.left <= 0) qi++;
-      }
-    });
-    seq.forEach((it) => it.parts.forEach((p, i) => { p.k = i + 1; p.parts = it.parts.length; }));
-    const overflow = seq.filter((it) => it.left > 0);
-    const capMin = shifts.reduce((a, s) => a + VIDEO_MIN[s], 0);
-    return { days, overflow, quotaTotal: seq.length, capMin, todayJ };
-  }
-
-  function chipsHtml(items) {
-    if (!items.length) return '<span class="muted-text" style="margin:0">امروز جلسه‌ی فیلم نداری؛ فقط تست و مرور.</span>';
-    return items.map((it) => {
-      const s = sbj(it.id);
-      const dn = doneSet(it.id).has(it.num);
-      const part = it.parts > 1 ? ` — بخش ${fa(it.k)} از ${fa(it.parts)}` : '';
-      return `<button type="button" class="sess-chip ${dn ? 'done' : ''}" style="--c:${s.color}" data-sess="${it.id}:${it.num}">
-        <span>${dn ? '✓ ' : ''}${s.name.replace(' (نهایی)', '')} · جلسه ${fa(it.num)}${part}</span>
-        <small>${formatMinutesFa(it.min)}</small></button>`;
-    }).join('');
-  }
-
-  function todaySessionsHtml(todayISO) {
-    const sch = getSchedule(new Date());
-    const d = sch.days.find((x) => x.day.iso === todayISO);
-    return `<div class="chip-wrap">${chipsHtml(d ? d.items : [])}</div>`;
-  }
-
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-sess]');
-    if (!b) return;
-    const [id, num] = b.dataset.sess.split(':');
-    const n = parseInt(num, 10);
-    setSession(id, n, !doneSet(id).has(n));
-    saveState();
-    renderTodayShiftAndWeekly();
-    renderPlanner();
-    renderRoadmap();
-  });
-
-  function ensureCard(panelId, id, first, beforeSel) {
-    let el = document.getElementById(id);
-    if (!el) {
-      el = document.createElement('div');
-      el.id = id;
-      el.className = 'card';
-      const panel = document.getElementById(panelId);
-      const ref = beforeSel ? panel.querySelector(beforeSel) : (first ? panel.firstElementChild : null);
-      panel.insertBefore(el, ref);
-    }
-    return el;
-  }
-
-  function renderSessionGrid() {
-    const list = document.getElementById('chapter-list');
-    let box = document.getElementById('session-grid-box');
-    if (!box) {
-      box = document.createElement('div');
-      box.id = 'session-grid-box';
-      list.parentNode.insertBefore(box, list);
-    }
-    const id = activeSubjectTab;
-    const n = cfgN(id);
-    const done = doneSet(id);
-    const cnt = [...done].filter((i) => i <= n).length;
-    let cells = '';
-    for (let i = 1; i <= n; i++) {
-      cells += `<button type="button" class="sess-cell ${done.has(i) ? 'done' : ''}" style="--c:${sbj(id).color}" data-sess="${id}:${i}">${fa(i)}</button>`;
-    }
-    box.innerHTML = `
-      <div class="sess-grid-head"><strong>🎬 جلسه‌ها: ${fa(cnt)} از ${fa(n)}</strong>
-        <span class="muted-text" style="margin:0">هر جلسه ≈ ${formatMinutesFa(sessLen(id))} (سرعت ${fa(cfgSpeed(id))}×) — روی شماره بزن تا «دیده‌شده» شود</span></div>
-      <div class="sess-grid">${cells}</div>`;
-  }
-
-  function renderFinalCard() {
-    const el = ensureCard('panel-roadmap', 'final-mode-card', true);
-    const y = finalYear();
-    const fd = finalDate();
-    const todayJ = gregorianToJalali(new Date());
-    const left = daysBetweenJalali(todayJ, fd);
-    let extra = '';
-    if (y === '1406') {
-      const btns = SUBJECTS.map((s) => `<button type="button" class="chip-tab ${state.finals1406.includes(s.id) ? 'active' : ''}" data-final-subj="${s.id}">${s.name.replace(' (نهایی)', '')}</button>`).join('');
-      const rows = state.finals1406.map((id) => {
-        const done = doneSet(id);
-        const crit = [];
-        chapterRanges(id).forEach((r) => { for (let i = r.from; i <= r.to; i++) if (r.ch.tag === CRIT) crit.push(i); });
-        const d = crit.filter((i) => done.has(i)).length;
-        const weeks = Math.max(1, Math.ceil((left - BUFFER_DAYS) / 7));
-        const need = Math.ceil((crit.length - d) / weeks);
-        return `<div class="history-meta">• ${sbj(id).name.replace(' (نهایی)', '')}: ${fa(d)} از ${fa(crit.length)} جلسه‌ی مباحث نهایی انجام شد — نیاز: ≈ ${fa(need)} جلسه در هفته</div>`;
-      }).join('');
-      extra = `<p class="muted-text">درس‌هایی که خرداد ۱۴۰۶ امتحان نهایی می‌دهی را انتخاب کن. برای این درس‌ها، جلسه‌های مباحث نهایی (۱۱ و ۱۲) اولویت می‌گیرند و تا ${fa(BUFFER_DAYS)} روز قبل از امتحان چیده می‌شوند؛ بقیه‌ی جلسه‌ها بعد از آن ادامه پیدا می‌کنند.</p>
-        <div class="chip-tabs" style="flex-wrap:wrap">${btns}</div>
-        ${state.finals1406.length ? rows : '<div class="insight-item warn">هنوز درسی انتخاب نکرده‌ای؛ تا انتخاب نکنی برنامه مثل حالت عادی چیده می‌شود.</div>'}`;
-    } else {
-      extra = '<p class="muted-text">برنامه روی مسیر اصلی است: نهایی ۱۴۰۷ هم‌زمان با کنکور هدف‌گذاری شده و فاز تشریحی‌زنی در اردیبهشت انجام می‌شود.</p>';
-    }
-    el.innerHTML = `
-      <div class="card-header"><h2 class="card-title">🎯 هدف امتحانات نهایی</h2>
-        <span class="badge badge-teal">${fa(Math.max(0, left))} روز مانده</span></div>
-      <div class="seg">
-        <button type="button" class="seg-btn ${y === '1406' ? 'active' : ''}" data-final-mode="1406">آمادگی نهایی ۱۴۰۶</button>
-        <button type="button" class="seg-btn ${y === '1407' ? 'active' : ''}" data-final-mode="1407">آمادگی نهایی ۱۴۰۷</button>
-      </div>
-      <div class="form-group" style="margin-top:10px"><label for="final-date-input">تاریخ شروع امتحانات نهایی ${fa(y)} (قابل ویرایش)</label>
-        <input id="final-date-input" type="text" inputmode="numeric" value="${fa(formatJalaliISO(fd))}" /></div>
-      ${extra}`;
-    el.querySelectorAll('[data-final-mode]').forEach((b) => b.addEventListener('click', () => {
-      state.finalTarget = b.dataset.finalMode;
-      state.weekPlan = null;
+      state.subjectSessionCounts[activeSessionSubjectTab] = val;
       saveState();
-      renderAll();
-      showToast(`برنامه بر اساس نهایی ${fa(state.finalTarget)} به‌روز شد ✅`);
-    }));
-    el.querySelectorAll('[data-final-subj]').forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.finalSubj;
-      state.finals1406 = state.finals1406.includes(id) ? state.finals1406.filter((x) => x !== id) : [...state.finals1406, id];
-      state.weekPlan = null;
-      saveState();
-      renderAll();
-    }));
-    el.querySelector('#final-date-input').addEventListener('change', (e) => {
-      const p = parseJalaliISO(e.target.value);
-      if (!p || p.jm < 1 || p.jm > 12 || p.jd < 1 || p.jd > 31) { showToast('تاریخ معتبر نیست (مثال: ۱۴۰۶/۰۳/۰۱)'); return; }
-      state.nahaeeDates[y] = formatJalaliISO(p);
-      state.weekPlan = null;
-      saveState();
-      renderAll();
-      showToast('تاریخ امتحان ذخیره و برنامه به‌روز شد.');
+      syncSessionInputSuggestion();
+      renderRoadmap();
+      showToast(`تعداد کل جلسات روی ${toPersianDigits(val)} تنظیم شد.`);
     });
-  }
-
-  function renderSessionSettings() {
-    const el = ensureCard('panel-backup', 'session-settings-card', false, '.card:nth-of-type(3)');
-    const rows = SUBJECTS.map((s) => `
-      <div class="nahaee-row"><label>${s.name.replace(' (نهایی)', '')}</label>
-        <span class="inline-pair"><input type="number" min="1" max="120" value="${cfgN(s.id)}" data-cfg-n="${s.id}" aria-label="تعداد جلسه" />
-        <input type="number" min="1" max="3" step="0.25" value="${cfgSpeed(s.id)}" data-cfg-sp="${s.id}" aria-label="سرعت" /></span></div>`).join('');
-    el.innerHTML = `
-      <div class="card-header"><h2 class="card-title">🎬 تنظیم جلسه‌ها</h2></div>
-      <p class="muted-text">برای هر درس تعداد جلسه (ستون اول) و سرعت پخش (ستون دوم) را بنویس. برنامه هفتگی و نقشه راه از همین اعداد ساخته می‌شوند.</p>
-      <div class="form-group"><label for="cfg-hours">میانگین طول واقعی هر جلسه (ساعت، حداکثر ۴)</label>
-        <input id="cfg-hours" type="number" min="1" max="4" step="0.25" value="${state.cfg.sessionHours}" /></div>
-      <div class="nahaee-grid">${rows}</div>`;
-    const apply = () => { state.weekPlan = null; SUBJECTS.forEach((s) => syncChapters(s.id)); saveState(); renderPlanner(); renderRoadmap(); renderTodayShiftAndWeekly(); };
-    el.querySelector('#cfg-hours').addEventListener('change', (e) => {
-      const v = Number(e.target.value);
-      if (v >= 1 && v <= 4) { state.cfg.sessionHours = v; apply(); }
-    });
-    el.querySelectorAll('[data-cfg-n]').forEach((i) => i.addEventListener('change', () => {
-      const v = parseInt(i.value, 10);
-      if (v >= 1 && v <= 120) { state.cfg.sessions[i.dataset.cfgN] = v; apply(); }
-    }));
-    el.querySelectorAll('[data-cfg-sp]').forEach((i) => i.addEventListener('change', () => {
-      const v = Number(i.value);
-      if (v >= 1 && v <= 3) { state.cfg.speed[i.dataset.cfgSp] = v; apply(); }
-    }));
   }
 
   function renderPlanner() {
     const now = new Date();
-    const sch = getSchedule(now);
+    const weekDates = getWeekDatesJalali(now);
     const listEl = document.getElementById('weekly-planner-list');
-    const y = finalYear();
-    const allItems = sch.days.flatMap((d) => d.items);
-    const doneSessions = new Set(allItems.filter((it) => doneSet(it.id).has(it.num)).map((it) => it.id + ':' + it.num));
-    const planned = new Set(allItems.map((it) => it.id + ':' + it.num));
-    const over = sch.overflow.length;
-    const capH = (sch.capMin / 60).toFixed(1).replace(/\.0$/, '');
-    let planMin = 0;
-    sch.days.forEach((d) => { planMin += VIDEO_MIN[d.shiftId] + PRACTICE_MIN[d.shiftId]; });
-    const targetH = Number(state.weeklyTargetHours) || 20;
-    const summary = `
-      <div class="planner-summary-bar">
-        <span>🎯 مبنا: نهایی ${fa(y)}</span>
-        <span class="badge badge-teal">${fa(planned.size + over)} جلسه در این هفته</span>
-      </div>
-      <div class="planner-summary-bar">
-        <span>انجام‌شده: ${fa(doneSessions.size)} از ${fa(planned.size + over)} جلسه • ظرفیت فیلم: ${fa(capH)} ساعت</span>
-        <span class="badge ${planMin / 60 >= targetH - 2 ? 'badge-teal' : 'badge-warn'}">${fa((planMin / 60).toFixed(1).replace(/\.0$/, ''))} ساعت (هدف: ${fa(targetH)})</span>
-      </div>
-      ${over ? `<div class="insight-item warn">ظرفیت فیلمِ شیفت‌های این هفته برای ${fa(over)} جلسه کم است و به هفته بعد منتقل می‌شود. راه‌حل: سرعت پخش را ۱.۵× کن، یا یک بلوک فیلم به روز آف اضافه کن.</div>` : ''}
-      ${!planned.size ? '<div class="insight-item good">برای این هفته سهمیه‌ی جلسه‌ای نداری (یا از برنامه جلوتری) 🎉 — وقتت را به تست و مرور بده.</div>' : ''}`;
+    let plannedHoursSum = 0;
 
-    const daysHtml = sch.days.map((d, idx) => {
-      const shiftObj = SHIFT_TYPES[d.shiftId];
-      const note = state.dailyPlans[d.day.iso] ?? PRACTICE_TXT[d.shiftId];
+    const daysHtml = weekDates.map((day, idx) => {
+      const prevIso = idx > 0 ? weekDates[idx - 1].iso : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
+      const shiftId = resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
+      const shiftObj = SHIFT_TYPES[shiftId];
+      plannedHoursSum += shiftObj.avgHours;
+      const planText = state.dailyPlans[day.iso] ?? shiftObj.defaultPlan;
+
       return `
-        <div class="planner-day ${d.day.isToday ? 'today' : ''}">
+        <div class="planner-day ${day.isToday ? 'today' : ''}">
           <div class="planner-day-top">
-            <div><strong>${d.day.display}</strong>
-              ${d.day.isToday ? '<span class="badge badge-teal">امروز</span>' : ''}
-              <div class="history-meta">⏰ ${shiftObj.studyWindow} • ${shiftObj.shortTarget}</div></div>
-            <select data-plan-shift="${d.day.iso}" data-day-idx="${idx}">
-              ${Object.values(SHIFT_TYPES).map((s) => `<option value="${s.id}" ${s.id === d.shiftId ? 'selected' : ''}>${s.title}</option>`).join('')}
+            <div>
+              <strong>${day.display}</strong>
+              ${day.isToday ? '<span class="badge badge-teal">امروز</span>' : ''}
+              <div class="history-meta">⏰ ${shiftObj.studyWindow} • ${shiftObj.shortTarget}</div>
+            </div>
+            <select data-plan-shift="${day.iso}" data-day-idx="${idx}">
+              ${Object.values(SHIFT_TYPES).map((s) =>
+                `<option value="${s.id}" ${s.id === shiftId ? 'selected' : ''}>${s.title}</option>`
+              ).join('')}
             </select>
           </div>
-          <div class="chip-wrap">${chipsHtml(d.items)}</div>
-          <input type="text" class="planner-note-input" data-plan-note="${d.day.iso}" value="${escapeHtml(note)}" placeholder="تست و مرور امروز..." />
-        </div>`;
+          <input type="text" class="planner-note-input" data-plan-note="${day.iso}"
+            value="${escapeHtml(planText)}" placeholder="برنامه امروزت را بنویس..." />
+        </div>
+      `;
     }).join('');
-    listEl.innerHTML = summary + daysHtml;
+
+    const roundedSum = plannedHoursSum.toFixed(1).replace(/\.0$/, '');
+    const targetH = Number(state.weeklyTargetHours) || 20;
+    const summaryClass = plannedHoursSum >= targetH - 2 ? 'badge-teal' : 'badge-warn';
+
+    listEl.innerHTML = `
+      <div class="planner-summary-bar">
+        <span>جمع ساعات پیش‌بینی‌شده با این شیفت‌ها:</span>
+        <span class="badge ${summaryClass}">${toPersianDigits(roundedSum)} ساعت (هدف: ${toPersianDigits(targetH)})</span>
+      </div>
+      ${daysHtml}
+    `;
 
     listEl.querySelectorAll('select[data-plan-shift]').forEach((sel) => {
       sel.addEventListener('change', () => {
         const iso = sel.dataset.planShift;
         const idx = Number(sel.dataset.dayIdx);
-        state.dailyShifts[iso] = sel.value;
-        delete state.dailyPlans[iso];
-        if (sel.value === 'night' && idx < 6) {
-          const nextIso = sch.days[idx + 1].day.iso;
+        const chosen = sel.value;
+        state.dailyShifts[iso] = chosen;
+        state.dailyPlans[iso] = SHIFT_TYPES[chosen].defaultPlan;
+
+        if (chosen === 'night' && idx < 6) {
+          const nextIso = weekDates[idx + 1].iso;
           state.dailyShifts[nextIso] = 'after_night';
-          delete state.dailyPlans[nextIso];
-          showToast('چون شبکاری انتخاب شد، روز بعد خودکار «بعد شبکاری» شد 🛌');
+          state.dailyPlans[nextIso] = SHIFT_TYPES.after_night.defaultPlan;
+          showToast('چون شبکاری انتخاب شد، روز بعد خودکار «بعد شبکاری» تنظیم شد 🛌');
         }
         saveState();
         renderPlanner();
         renderTodayShiftAndWeekly();
       });
     });
+
     listEl.querySelectorAll('input[data-plan-note]').forEach((inp) => {
       inp.addEventListener('change', () => {
         state.dailyPlans[inp.dataset.planNote] = inp.value;
         saveState();
-        showToast('یادداشت روز ذخیره شد.');
+        if (inp.dataset.planNote === formatJalaliISO(gregorianToJalali(new Date()))) {
+          renderTodayShiftAndWeekly();
+        }
+        showToast('برنامه روز ذخیره شد.');
       });
     });
   }
 
-  function getPersianSaturdayOffset(date) {
-    return (date.getDay() + 1) % 7;
-  }
-
   function autoPlanCurrentWeek() {
-    state.weekPlan = null;
-    getWeekDatesJalali(new Date()).forEach((d) => { delete state.dailyPlans[d.iso]; });
+    const now = new Date();
+    const weekDates = getWeekDatesJalali(now);
+    const todayJ = gregorianToJalali(now);
+    const { index: phaseIdx } = getCurrentPhase(todayJ);
+
+    const virtualSessions = {};
+    const activeOrder = phaseIdx === 1
+      ? ['zist', 'shimi', 'fizik', 'riazi']
+      : (phaseIdx === 2
+        ? ['adabiat', 'arabi', 'dini', 'zist', 'shimi', 'fizik', 'riazi']
+        : ['salamat_hoviat', 'zaban', 'adabiat', 'arabi', 'dini', 'zist', 'shimi', 'fizik', 'riazi']);
+
+    SUBJECTS.forEach((s) => {
+      const total = getSessionTotal(s.id);
+      virtualSessions[s.id] = { total, items: {} };
+      for (let i = 1; i <= total; i++) {
+        virtualSessions[s.id].items[i] = { ...getSessionEntry(s.id, i) };
+      }
+    });
+
+    const cleanName = (id) => SUBJECTS.find((s) => s.id === id).name
+      .replace(' (شروع از مهر)', '').replace(' (نهایی)', '');
+
+    const pickNextVideo = (preferredIds) => {
+      for (const id of preferredIds) {
+        const vs = virtualSessions[id];
+        if (!vs) continue;
+        for (let i = 1; i <= vs.total; i++) {
+          if (!vs.items[i].video) {
+            vs.items[i].video = true;
+            return { subjId: id, sessionNum: i, name: cleanName(id) };
+          }
+        }
+      }
+      return null;
+    };
+
+    const pickPendingTest = (preferredIds) => {
+      for (const id of preferredIds) {
+        const vs = virtualSessions[id];
+        if (!vs) continue;
+        for (let i = 1; i <= vs.total; i++) {
+          if (vs.items[i].video && !vs.items[i].test) {
+            vs.items[i].test = true;
+            return { subjId: id, sessionNum: i, name: cleanName(id) };
+          }
+        }
+      }
+      return null;
+    };
+
+    const heavyList = ['riazi', 'fizik', 'shimi', 'zist'];
+    const lightList = phaseIdx === 1 ? ['zist', 'shimi', 'fizik', 'riazi'] : ['adabiat', 'arabi', 'dini', 'salamat_hoviat', 'zaban'];
+
+    weekDates.forEach((day, idx) => {
+      const prevIso = idx > 0 ? weekDates[idx - 1].iso : getYesterdayISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - getPersianSaturdayOffset(now)));
+      const shiftId = resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
+
+      const rotatedHeavy = heavyList.slice(idx % heavyList.length).concat(heavyList.slice(0, idx % heavyList.length));
+      const rotatedLight = lightList.slice(idx % lightList.length).concat(lightList.slice(0, idx % lightList.length));
+      const rotatedAll = activeOrder.slice(idx % activeOrder.length).concat(activeOrder.slice(0, idx % activeOrder.length));
+
+      if (shiftId === 'morning') {
+        const v = pickNextVideo(rotatedLight) || pickNextVideo(rotatedAll);
+        state.dailyPlans[day.iso] = v
+          ? `۱۶:۰۰ تا ۱۸:۳۰: فیلم ${v.name} — جلسه ${toPersianDigits(v.sessionNum)} (دور ۱.۳۵x) + مرور جزوه`
+          : `۱۶:۰۰ تا ۱۸:۳۰: مرور و تست تشریحی مباحث کلیدی هفته`;
+      } else if (shiftId === 'evening') {
+        const v = pickNextVideo(rotatedHeavy) || pickNextVideo(rotatedAll);
+        const t = pickPendingTest(rotatedHeavy) || pickPendingTest(rotatedAll);
+        const vStr = v ? `فیلم ${v.name} جلسه ${toPersianDigits(v.sessionNum)}` : 'مرور فرمول‌ها و جزوه';
+        const tStr = t ? `تست جلسه ${toPersianDigits(t.sessionNum)} ${t.name}` : 'حل تمرین جزوه و کتاب درسی';
+        state.dailyPlans[day.iso] = `۸:۳۰ تا ۱۱:۳۰ صبح: ${vStr} + ${tStr}`;
+      } else if (shiftId === 'night') {
+        const v = pickNextVideo(rotatedAll);
+        if (v && virtualSessions[v.subjId] && virtualSessions[v.subjId].items[v.sessionNum]) {
+          virtualSessions[v.subjId].items[v.sessionNum].test = true;
+        }
+        state.dailyPlans[day.iso] = v
+          ? `۹:۳۰ تا ۱۶:۰۰: تکمیل جلسه ${toPersianDigits(v.sessionNum)} ${v.name} (فیلم + تست مضرب ۳) | ۱۶ تا ۱۷:۳۰ چرت`
+          : `۹:۳۰ تا ۱۶:۰۰: آزمون زمان‌دار و تست مروری | ۱۶ تا ۱۷:۳۰ چرت`;
+      } else if (shiftId === 'after_night') {
+        const t = pickPendingTest(rotatedAll);
+        state.dailyPlans[day.iso] = t
+          ? `خواب تا ۱۴:۳۰ | ۱۶:۳۰ تا ۱۹:۰۰: فقط تست مضرب ۳ و مرورِ جلسه ${toPersianDigits(t.sessionNum)} ${t.name}`
+          : `خواب تا ۱۴:۳۰ | ۱۶:۳۰ تا ۱۹:۰۰: مرور سبک کتاب درسی و تست‌های قبلی (فیلم جدید ممنوع)`;
+      } else {
+        const v = pickNextVideo(rotatedHeavy) || pickNextVideo(rotatedAll);
+        const t = pickPendingTest(rotatedLight) || pickPendingTest(rotatedAll);
+        const b1 = v ? `فیلم و تمرین جلسه ${toPersianDigits(v.sessionNum)} ${v.name}` : 'جمع‌بندی و آزمون تخصصی';
+        const b2 = t ? `تست و تکمیل جلسه ${toPersianDigits(t.sessionNum)} ${t.name}` : 'مرور کتاب درسی و نکات هایلایت‌شده';
+        state.dailyPlans[day.iso] = `صبح ۹ تا ۱۱:۳۰: ${b1} | عصر ۱۶:۳۰ تا ۱۹: ${b2} | شب: وقت خانواده`;
+      }
+    });
+
     saveState();
     renderPlanner();
     renderTodayShiftAndWeekly();
-    showToast('سهمیه جلسه‌های این هفته از نو محاسبه و روی شیفت‌هایت چیده شد ✨');
+    showToast('برنامه هفتگی دقیقاً بر اساس جلسات باقی‌مانده چیده شد 🎯');
   }
 
   function renderAnalytics() {
@@ -950,7 +947,6 @@
     let totalTests = 0;
     let totalCorrect = 0;
     let videoMins = 0;
-    let practiceMins = 0;
     const bySubject = {};
     SUBJECTS.forEach((s) => { bySubject[s.id] = 0; });
 
@@ -960,7 +956,6 @@
       totalTests += Number(l.tests) || 0;
       totalCorrect += Number(l.correct) || 0;
       if (l.type === 'video') videoMins += m;
-      else practiceMins += m;
       bySubject[l.subjectId] = (bySubject[l.subjectId] || 0) + m;
     });
 
@@ -997,7 +992,7 @@
       if (videoRatio > 58) {
         insights.push({
           cls: 'warn',
-          text: `هشدار تله فیلم‌بینی: ${toPersianDigits(videoRatio)}٪ وقتت صرف دیدن فیلم شده! از روزهای شیفت عصر و آف‌ کامل بیشتر برای تست‌های مضرب ۳ استفاده کن.`
+          text: `هشدار تله فیلم‌بینی: ${toPersianDigits(videoRatio)}٪ وقتت صرف دیدن فیلم شده! در روزهای بعد شبکاری و آف کامل، جلساتی که فیلمشان دیده شده را با تست ببند.`
         });
       } else {
         insights.push({
@@ -1061,6 +1056,7 @@
 
     listEl.innerHTML = filtered.slice(0, 80).map((l) => {
       const subj = SUBJECTS.find((s) => s.id === l.subjectId);
+      const sessText = l.sessionNum ? ` • جلسه ${toPersianDigits(l.sessionNum)}` : '';
       const testText = l.tests > 0
         ? ` | ${toPersianDigits(l.tests)} تست (${toPersianDigits(l.correct)} درست)`
         : '';
@@ -1069,7 +1065,7 @@
           <div>
             <strong>${subj ? subj.name : l.subjectId}</strong>
             <span class="badge badge-neutral">${typeLabels[l.type] || l.type}</span>
-            <div class="history-meta">${toPersianDigits(l.dateISO)} • ${formatMinutesFa(l.minutes)}${testText}</div>
+            <div class="history-meta">${toPersianDigits(l.dateISO)}${sessText} • ${formatMinutesFa(l.minutes)}${testText}</div>
             ${l.note ? `<div class="history-meta">${escapeHtml(l.note)}</div>` : ''}
           </div>
           <button type="button" class="delete-log-btn" data-del-log="${l.id}">حذف</button>
@@ -1154,7 +1150,7 @@
       saveState();
       const payload = {
         app: 'MedPath-1407-PWA',
-        version: 2,
+        version: 3,
         exportedAtJalali: state.lastBackupAt,
         exportedAtISO: new Date().toISOString(),
         data: state
@@ -1187,9 +1183,9 @@
             return;
           }
           state = { ...structuredCloneSafe(DEFAULT_STATE), ...incoming };
-          ensureStateShape();
           saveState();
           applyTheme();
+          syncSessionInputSuggestion();
           renderAll();
           showToast('سوابق مطالعاتی با موفقیت بازیابی شد ✅');
         } catch (err) {
@@ -1201,12 +1197,12 @@
     });
 
     document.getElementById('reset-all-btn').addEventListener('click', () => {
-      if (!confirm('هشدار: کل سوابق مطالعاتی، فصل‌ها و نمرات پاک می‌شوند! قبلش بکاپ JSON گرفته‌ای؟')) return;
+      if (!confirm('هشدار: کل سوابق مطالعاتی، جلسات، فصل‌ها و نمرات پاک می‌شوند! قبلش بکاپ JSON گرفته‌ای؟')) return;
       if (!confirm('آیا کاملاً مطمئن هستی؟ این کار قابل بازگشت نیست.')) return;
       state = structuredCloneSafe(DEFAULT_STATE);
-      ensureStateShape();
       saveState();
       applyTheme();
+      syncSessionInputSuggestion();
       renderAll();
       showToast('همه داده‌ها پاک شد.');
     });
@@ -1219,11 +1215,9 @@
     renderPlanner();
     renderAnalytics();
     renderBackupAndSettings();
-    renderSessionSettings();
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    ensureStateShape();
     applyTheme();
     document.getElementById('theme-toggle').addEventListener('click', () => {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -1238,6 +1232,7 @@
     initNavigation();
     initTimer();
     initLogForm();
+    initRoadmapEvents();
     initBackupAndSettingsEvents();
     renderAll();
   });
