@@ -224,12 +224,6 @@ button, input, select, textarea {
   font-size: 0.84rem;
 }
 
-.mission-timer-hint {
-  margin-top: 8px;
-  font-size: 0.76rem;
-  color: var(--primary);
-  font-weight: 700;
-}
 
 .extra-log-details {
   padding: 12px 14px;
@@ -379,44 +373,6 @@ button, input, select, textarea {
   color: var(--text-muted);
 }
 
-.timer-mode-switch { display: flex; gap: 6px; }
-
-.mini-btn {
-  border: 1px solid var(--border);
-  background: var(--surface-alt);
-  padding: 5px 10px;
-  border-radius: 8px;
-  font-size: 0.76rem;
-  cursor: pointer;
-}
-
-.mini-btn.active {
-  background: var(--primary);
-  color: #ffffff;
-  border-color: var(--primary);
-}
-
-body.dark .mini-btn.active {
-  color: #0b1120;
-  font-weight: 700;
-}
-
-.timer-display {
-  text-align: center;
-  font-size: clamp(2rem, 9vw, 2.7rem);
-  font-weight: 700;
-  letter-spacing: 2px;
-  margin: 10px 0 14px;
-  font-variant-numeric: tabular-nums;
-  direction: ltr;
-}
-
-.timer-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-}
 
 .btn {
   border: none;
@@ -1057,3 +1013,13 @@ body.dark .chip-tab.active { color: #0b1120; }
   .chapter-stages { grid-template-columns: repeat(2, 1fr); }
   .session-grid { grid-template-columns: repeat(4, 1fr); }
 }
+
+.weekly-summary-planner {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  margin: 10px 0 14px;
+}
+.weekly-summary-planner .card-header { margin-bottom: 10px; }
+.weekly-summary-planner .split-metrics { margin-top: 10px; }

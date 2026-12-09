@@ -42,23 +42,6 @@
           <div id="shift-mentor-tip" class="tip-box"></div>
         </div>
 
-        <!-- تایمر متصل به مأموریت امروز -->
-        <div class="card">
-          <div class="card-header">
-            <h2 class="card-title">⏱️ تایمر مأموریت امروز</h2>
-            <div class="timer-mode-switch">
-              <button type="button" class="mini-btn active" data-timer-mode="stopwatch">کرنومتر</button>
-              <button type="button" class="mini-btn" data-timer-mode="pomodoro">۲۵ دقیقه‌ای</button>
-            </div>
-          </div>
-          <div class="timer-display" id="timer-display">۰۰:۰۰:۰۰</div>
-          <div class="timer-controls">
-            <button id="timer-start-btn" type="button" class="btn btn-primary">شروع</button>
-            <button id="timer-pause-btn" type="button" class="btn btn-secondary" hidden>توقف</button>
-            <button id="timer-reset-btn" type="button" class="btn btn-ghost">صفر کردن</button>
-          </div>
-        </div>
-
         <!-- کارت مأموریت واحد (Single Source of Truth) -->
         <div class="card mission-card" id="today-mission-card"></div>
 
@@ -66,7 +49,7 @@
         <div class="card">
           <div class="card-header">
             <h2 class="card-title">📊 پیشرفت هفته جاری</h2>
-            <span id="weekly-hours-badge" class="badge badge-neutral">۰ از ۲۰ ساعت</span>
+            <span id="weekly-sessions-badge" class="badge badge-neutral">۰ از ۵ جلسه</span>
           </div>
           <div class="progress-track">
             <div id="weekly-progress-fill" class="progress-fill" style="width: 0%"></div>
@@ -102,15 +85,13 @@
               <input id="log-session-sync" type="checkbox" checked />
               <span>این جلسه را در «نقشه راه» هم تیک بزن</span>
             </label>
-            <div class="form-row-2">
-              <div class="form-group">
-                <label for="log-minutes">مدت زمان (دقیقه)</label>
-                <input id="log-minutes" type="number" min="5" max="720" value="60" required />
-              </div>
-              <div class="form-group">
-                <label for="log-date">تاریخ شمسی</label>
-                <input id="log-date" type="text" placeholder="۱۴۰۵/۰۹/۱۸" required />
-              </div>
+            <div class="form-group">
+              <label for="log-chapter">مبحث/فصل کتاب (اختیاری)</label>
+              <select id="log-chapter"><option value="">بدون انتخاب مبحث</option></select>
+            </div>
+            <div class="form-group">
+              <label for="log-date">تاریخ شمسی</label>
+              <input id="log-date" type="text" placeholder="۱۴۰۵/۰۹/۱۸" required />
             </div>
             <div class="form-row-2">
               <div class="form-group">
@@ -203,6 +184,7 @@
             <button id="reset-week-subjects-btn" type="button" class="mini-btn active">چیدمان متعادل درس‌ها</button>
           </div>
           <p class="muted-text">هر روز «شیفت» و «درس» را انتخاب کن؛ کار دقیق (شماره جلسه، فیلم یا تست و مبحث کتاب) خودکار از <strong>نقشه راه</strong> خوانده می‌شود و تا تکمیلش، به جلسه بعدی نمی‌رود.</p>
+          <div id="weekly-summary-planner" class="weekly-summary-planner"></div>
           <div id="weekly-planner-list" class="planner-list"></div>
         </div>
       </section>
@@ -220,7 +202,7 @@
 
         <div class="card">
           <div class="card-header">
-            <h2 class="card-title">📈 سهم ساعات مطالعه به تفکیک درس</h2>
+            <h2 class="card-title">📈 پیشرفت جلسات به تفکیک درس</h2>
           </div>
           <div id="subject-stats-list" class="subject-stats-list"></div>
         </div>
@@ -265,10 +247,10 @@
             <h2 class="card-title">⚙️ تنظیمات برنامه و نصب PWA</h2>
           </div>
           <div class="form-group">
-            <label for="weekly-target-input">هدف ساعت مطالعه هفتگی (پیشنهادی: ۱۸ تا ۲۲ ساعت)</label>
+            <label for="weekly-session-target-input">هدف تعداد جلسات کامل در هفته</label>
             <div class="inline-control">
-              <input id="weekly-target-input" type="number" min="8" max="50" value="20" />
-              <button id="save-target-btn" type="button" class="btn btn-primary">ذخیره</button>
+              <input id="weekly-session-target-input" type="number" min="1" max="14" value="5" />
+              <button id="save-session-target-btn" type="button" class="btn btn-primary">ذخیره هدف جلسات</button>
             </div>
           </div>
           <div id="pwa-install-box" class="tip-box">

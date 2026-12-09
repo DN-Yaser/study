@@ -1,17 +1,16 @@
 (function () {
   const STORAGE_KEY = 'medpath_1407_state_v1';
-  const TIMER_KEY = 'medpath_1407_timer_v1';
   const {
     EXAM_DATES, SHIFT_TYPES, SUBJECTS, NAHAEE_BOOKS, PHASES, CURRICULUM, NAHAEE_EXAMS
   } = window.APP_DATA;
   const {
     toPersianDigits, toEnglishDigits, gregorianToJalali, formatJalaliISO,
-    parseJalaliISO, daysBetweenJalali, getWeekDatesJalali, formatJalaliPretty, formatMinutesFa
+    parseJalaliISO, daysBetweenJalali, getWeekDatesJalali, formatJalaliPretty
   } = window.Jalali;
 
   const DEFAULT_STATE = {
     theme: 'light',
-    weeklyTargetHours: 20,
+    weeklyTargetSessions: 5,
     examMode: 'only1407',
     nahaee1406Targets: [],
     logs: [],
@@ -30,14 +29,15 @@
   let activeSubjectTab = 'zist';
   let activeSessionSubjectTab = 'zist';
   let activeRoadmapView = 'sessions';
-  let timerState = loadTimerState();
   let deferredInstallPrompt = null;
 
   function loadState() {
     try {
+      localStorage.removeItem('medpath_1407_timer_v1');
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return structuredCloneSafe(DEFAULT_STATE);
       const parsed = JSON.parse(raw);
+      delete parsed.weeklyTargetHours;
       const legacyMap = { work: 'morning', rest: 'off_full' };
       const shifts = parsed.dailyShifts || {};
       Object.keys(shifts).forEach((k) => {
@@ -46,9 +46,14 @@
       return {
         ...structuredCloneSafe(DEFAULT_STATE),
         ...parsed,
+        weeklyTargetSessions: Math.min(14, Math.max(1, Number(parsed.weeklyTargetSessions) || 5)),
+        logs: (Array.isArray(parsed.logs) ? parsed.logs : []).map((log) => {
+          const clean = { ...log };
+          delete clean.minutes;
+          return clean;
+        }),
         examMode: parsed.examMode === 'nahaee1406' ? 'nahaee1406' : 'only1407',
         nahaee1406Targets: Array.isArray(parsed.nahaee1406Targets) ? parsed.nahaee1406Targets : [],
-        logs: Array.isArray(parsed.logs) ? parsed.logs : [],
         chapters: parsed.chapters || {},
         sessions: parsed.sessions || {},
         subjectSessionCounts: parsed.subjectSessionCounts || {},
@@ -297,11 +302,10 @@
           syncPart: 'test',
           logType: 'test_m3',
           askTests: true,
-          defaultMinutes: 90,
           actionBadge: '🧩 تست و مرور (بعد شبکاری)',
           headline: `${activeSubjLabel} — جلسه ${toPersianDigits(sessNum)} از ${toPersianDigits(stats.total)}`,
           topicText: ch ? `مبحث/فصل در نوبت کتاب: ${ch.name}` : 'تست مضرب ۳ و مرور نکات جزوه این جلسه',
-          instruction: `خواب تا ۱۴:۳۰ | ساعت ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(sessNum)} را دیده‌ای؛ الان فقط تست مضرب ۳ و کتاب درسی‌اش را ببند. تا ثبت نکنی جلسه بعدی باز نمی‌شود.`,
+          instruction: `خواب تا ۱۴:۳۰ | در پنجره ${shiftObj.studyWindow}: فیلم جلسه ${toPersianDigits(sessNum)} را دیده‌ای؛ الان فقط تست مضرب ۳ و کتاب درسی‌اش را ببند. تا ثبت نکنی جلسه بعدی باز نمی‌شود.`,
           canSyncSession: true
         };
       }
@@ -314,7 +318,6 @@
         syncPart: null,
         logType: 'review',
         askTests: true,
-        defaultMinutes: 75,
         actionBadge: '🔁 مرور سبک (بعد شبکاری)',
         headline: `${subjLabel} — مرور کتاب درسی و تثبیت`,
         topicText: ch ? `فصل پیشنهادی کتاب برای مرور: ${ch.name}` : 'مرور خلاصه‌ها و هایلایت‌های جزوه',
@@ -333,11 +336,10 @@
         syncPart: null,
         logType: 'nahaee',
         askTests: true,
-        defaultMinutes: 90,
         actionBadge: '🏆 مرور جامع و تشریحی',
         headline: `${subjLabel} — همه ${toPersianDigits(stats.total)} جلسه کامل شده!`,
         topicText: ch ? `تشریحی باقیمانده کتاب: ${ch.name}` : 'آزمون جامع زمان‌دار و حل سؤالات نهایی',
-        instruction: `تایم ${shiftObj.studyWindow}: روی تست‌های زمان‌دار باقیمانده و نمونه سؤالات تشریحی تمرکز کن.`,
+        instruction: `در پنجره ${shiftObj.studyWindow}: روی تست‌های زمان‌دار باقیمانده و نمونه سؤالات تشریحی تمرکز کن.`,
         canSyncSession: false
       };
     }
@@ -360,7 +362,6 @@
         syncPart: 'video',
         logType: 'video',
         askTests: false,
-        defaultMinutes: 90,
         actionBadge: '🎬 دیدن فیلم جلسه',
         headline: `${activeSubjLabel} — جلسه ${toPersianDigits(curNum)} از ${toPersianDigits(stats.total)}`,
         topicText: ch ? `مبحث/فصل کتاب برای همگام‌سازی: ${ch.name}` : 'تمام فصل‌های کتاب تیک خورده؛ ادامه فیلم دوره',
@@ -378,7 +379,6 @@
       syncPart: 'test',
       logType: 'test_m3',
       askTests: true,
-      defaultMinutes: 90,
       actionBadge: '🧩 تست و مرور همین جلسه',
       headline: `${activeSubjLabel} — جلسه ${toPersianDigits(curNum)} از ${toPersianDigits(stats.total)}`,
       topicText: ch ? `فصل کتاب جهت تیک تست/نهایی: ${ch.name}` : 'زدن تست مضرب ۳ جزوه و کتاب تست',
@@ -510,40 +510,57 @@
 
     const shiftObj = SHIFT_TYPES[currentShift];
     document.getElementById('shift-mentor-tip').innerHTML = `
-      <strong>⏰ پنجره مطالعه امروز: ${escapeHtml(shiftObj.studyWindow)}</strong> (${escapeHtml(shiftObj.shortTarget)})<br>
+      <strong>⏰ پنجره طلایی امروز: ${escapeHtml(shiftObj.studyWindow)}</strong><br>
       <span style="color: var(--text-muted)">💡 ${escapeHtml(shiftObj.tip)}</span>
     `;
 
     renderTodayMissionCard(todayISO, weekdayIndex, currentShift, todayJ);
 
+    renderWeeklyProgress(weekDates);
+
+  }
+
+  function renderWeeklyProgress(weekDates) {
     const weekSet = new Set(weekDates.map((w) => w.iso));
-    let weekMinutes = 0;
-    let videoMinutes = 0;
-    let practiceMinutes = 0;
-    let weekTests = 0;
+    const weekLogs = state.logs.filter((log) => weekSet.has(log.dateISO));
+    const videoSessions = new Set(weekLogs.filter((log => log.type === 'video') ).map((log) =>
+      log.sessionNum ? `${log.subjectId}:${log.sessionNum}` : log.id
+    )).size;
+    const testSessions = new Set(weekLogs.filter((log) => ['test_m3', 'test_full', 'review'].includes(log.type)).map((log) =>
+      log.sessionNum ? `${log.subjectId}:${log.sessionNum}` : log.id
+    )).size;
+    const chaptersDone = new Set(weekLogs.map((log) => log.chapterId).filter(Boolean)).size;
+    const tests = weekLogs.reduce((sum, log) => sum + (Number(log.tests) || 0), 0);
+    const target = Math.max(1, Number(state.weeklyTargetSessions) || 5);
+    const videoKeys = new Set(weekLogs.filter((log) => log.type === 'video' && log.sessionNum).map((log) => `${log.subjectId}:${log.sessionNum}`));
+    const testKeys = new Set(weekLogs.filter((log) => ['test_m3', 'test_full', 'review'].includes(log.type) && log.sessionNum).map((log) => `${log.subjectId}:${log.sessionNum}`));
+    const completed = [...videoKeys].filter((key) => testKeys.has(key)).length;
+    const pct = Math.min(100, Math.round((completed / target) * 100));
+    const badge = document.getElementById('weekly-sessions-badge');
+    const fill = document.getElementById('weekly-progress-fill');
+    if (badge) badge.textContent = `${toPersianDigits(completed)} از ${toPersianDigits(target)} جلسه هدف هفتگی`;
+    if (fill) fill.style.width = `${pct}%`;
+    const metricsHtml = `
+      <span>🎬 فیلم جلسه: <strong>${toPersianDigits(videoSessions)}</strong></span>
+      <span>🧩 تست/مرور جلسه: <strong>${toPersianDigits(testSessions)}</strong></span>
+      <span>📚 فصل ثبت‌شده: <strong>${toPersianDigits(chaptersDone)}</strong></span>
+      <span>✍️ تست: <strong>${toPersianDigits(tests)}</strong></span>`;
+    const metrics = document.getElementById('weekly-split-metrics');
+    const plannerSummary = document.getElementById('weekly-summary-planner');
+    if (metrics) metrics.innerHTML = metricsHtml;
+    if (plannerSummary) plannerSummary.innerHTML = `
+      <div class="card-header"><strong>پیشرفت هفته جاری</strong><span class="badge badge-neutral">${toPersianDigits(completed)} از ${toPersianDigits(target)} جلسه هدف</span></div>
+      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="split-metrics">${metricsHtml}</div>`;
+  }
 
-    state.logs.forEach((log) => {
-      if (weekSet.has(log.dateISO)) {
-        weekMinutes += Number(log.minutes) || 0;
-        weekTests += Number(log.tests) || 0;
-        if (log.type === 'video') videoMinutes += Number(log.minutes) || 0;
-        else practiceMinutes += Number(log.minutes) || 0;
-      }
-    });
-
-    const targetMins = (Number(state.weeklyTargetHours) || 20) * 60;
-    const pct = Math.min(100, Math.round((weekMinutes / targetMins) * 100));
-    const hoursNum = (weekMinutes / 60).toFixed(1).replace(/\.0$/, '');
-
-    document.getElementById('weekly-hours-badge').textContent =
-      `${toPersianDigits(hoursNum)} از ${toPersianDigits(state.weeklyTargetHours)} ساعت (${toPersianDigits(pct)}٪)`;
-    document.getElementById('weekly-progress-fill').style.width = `${pct}%`;
-
-    document.getElementById('weekly-split-metrics').innerHTML = `
-      <span>🎬 فیلم: <strong>${formatMinutesFa(videoMinutes)}</strong></span>
-      <span>✍️ تست و مرور: <strong>${formatMinutesFa(practiceMinutes)}</strong></span>
-      <span>🧩 تست هفته: <strong>${toPersianDigits(weekTests)}</strong></span>
-    `;
+  function getMissionChapter(task) {
+    const stage = task.logType === 'video' ? 'video'
+      : task.logType === 'nahaee' ? 'nahaee'
+      : task.logType === 'test_full' ? 'test_full' : 'test_m3';
+    return getNextChapterForSubject(task.subjectId, stage)
+      || (CURRICULUM[task.subjectId] || [])[0]
+      || null;
   }
 
   function renderTodayMissionCard(todayISO, weekdayIndex, shiftId, todayJ) {
@@ -551,46 +568,26 @@
     const n1406 = getNahaee1406NextTask(todayJ);
     const readyBooks = NAHAEE_BOOKS.filter((b) => getBookReadiness(b).isReady);
     const missionEl = document.getElementById('today-mission-card');
-
-    const elapsedMins = Math.round(getElapsedMs() / 60000);
-    const timerHintText = elapsedMins >= 1
-      ? `⏱️ زمان تایمر (${toPersianDigits(elapsedMins)} دقیقه) خودکار ثبت می‌شود`
-      : `یا تایمر بالا را بزن، یا با زمان پیش‌فرض (${toPersianDigits(task.defaultMinutes)} دقیقه) ثبت کن`;
-
-    const testFieldsHtml = task.askTests
-      ? `
-        <div class="mission-inputs-row">
-          <div class="form-group">
-            <label for="mission-mins">مدت (دقیقه)</label>
-            <input id="mission-mins" type="number" min="5" max="600" value="${task.defaultMinutes}" />
-          </div>
-          <div class="form-group">
-            <label for="mission-tests">تعداد تست</label>
-            <input id="mission-tests" type="number" min="0" max="500" value="0" />
-          </div>
-          <div class="form-group">
-            <label for="mission-correct">تعداد درست</label>
-            <input id="mission-correct" type="number" min="0" max="500" value="0" />
-          </div>
+    const suggestedChapter = getMissionChapter(task);
+    const chapters = CURRICULUM[task.subjectId] || [];
+    const chapterOptions = `<option value="">بدون انتخاب مبحث</option>` + chapters.map((ch) =>
+      `<option value="${ch.id}" ${suggestedChapter && ch.id === suggestedChapter.id ? 'selected' : ''}>${escapeHtml(ch.name)}</option>`
+    ).join('');
+    const testFieldsHtml = task.askTests ? `
+      <div class="mission-inputs-row">
+        <div class="form-group">
+          <label for="mission-tests">تعداد تست</label>
+          <input id="mission-tests" type="number" min="0" max="500" value="0" />
         </div>
-      `
-      : `
-        <div class="mission-inputs-row" style="grid-template-columns: 1fr;">
-          <div class="form-group">
-            <label for="mission-mins">مدت زمان مطالعه (دقیقه — در صورت استفاده از تایمر نادیده گرفته می‌شود)</label>
-            <input id="mission-mins" type="number" min="5" max="600" value="${task.defaultMinutes}" />
-          </div>
+        <div class="form-group">
+          <label for="mission-correct">تعداد درست</label>
+          <input id="mission-correct" type="number" min="0" max="500" value="0" />
         </div>
-      `;
-
+      </div>` : '';
     let n1406Html = '';
     if (n1406) {
       if (n1406.allReady) {
-        n1406Html = `
-          <div class="mission-block nahaee-block">
-            <strong>🏆 تمام کتاب‌های هدف نهایی ۱۴۰۶ آماده امتحان هستند!</strong>
-          </div>
-        `;
+        n1406Html = `<div class="mission-block nahaee-block"><strong>🏆 تمام کتاب‌های هدف نهایی ۱۴۰۶ آماده امتحان هستند!</strong></div>`;
       } else if (n1406.chapter) {
         n1406Html = `
           <div class="mission-block nahaee-block">
@@ -599,20 +596,13 @@
               <span class="badge badge-accent">${escapeHtml(n1406.progressText)} | ریتم: ${toPersianDigits(n1406.pacePerWeek)} فصل/هفته</span>
             </div>
             <div style="margin-top:4px;font-size:0.82rem;">فصل در نوبت: <strong>${escapeHtml(n1406.chapter.name)}</strong> (مطالعه + حل تشریحی)</div>
-            <button type="button" id="quick-complete-1406-btn" class="btn btn-accent btn-sm btn-block" style="margin-top:8px;">
-              ✅ تشریحی «${escapeHtml(n1406.chapter.name)}» انجام شد
-            </button>
-          </div>
-        `;
+            <button type="button" id="quick-complete-1406-btn" class="btn btn-accent btn-sm btn-block" style="margin-top:8px;">✅ تشریحی «${escapeHtml(n1406.chapter.name)}» انجام شد</button>
+          </div>`;
       }
     }
-
     const readyBanner = readyBooks.length > 0
-      ? `<div class="tip-box" style="margin-top:8px;border-right-color:var(--success);">
-          🏆 <strong>کتاب‌های آماده امتحان نهایی ۱۴۰۶:</strong> ${readyBooks.map((b) => escapeHtml(b.title)).join('، ')}
-        </div>`
+      ? `<div class="tip-box" style="margin-top:8px;border-right-color:var(--success);">🏆 <strong>کتاب‌های آماده امتحان نهایی ۱۴۰۶:</strong> ${readyBooks.map((b) => escapeHtml(b.title)).join('، ')}</div>`
       : '';
-
     missionEl.innerHTML = `
       <div class="card-header" style="margin-bottom:6px;">
         <h2 class="card-title">🎯 مأموریت دقیق امروز (از نقشه راه)</h2>
@@ -625,67 +615,56 @@
         </div>
         <div style="margin-top:6px;font-size:0.82rem;color:var(--accent);font-weight:700;">📌 ${escapeHtml(task.topicText)}</div>
         <div style="margin-top:4px;font-size:0.81rem;color:var(--text-muted);">${escapeHtml(task.instruction)}</div>
-
+        <div class="form-group" style="margin-top:10px;">
+          <label for="mission-chapter">مبحث/فصل مرتبط از کتاب درسی (اختیاری)</label>
+          <select id="mission-chapter">${chapterOptions}</select>
+        </div>
         ${testFieldsHtml}
-
-        <div id="mission-timer-hint" class="mission-timer-hint" data-default-mins="${task.defaultMinutes}">${timerHintText}</div>
-
-        <button type="button" id="mission-complete-btn" class="btn btn-primary btn-block" style="margin-top:10px;">
-          ✅ انجام شد و ثبت کن (سینک خودکار با نقشه راه)
-        </button>
+        <button type="button" id="mission-complete-btn" class="btn btn-primary btn-block" style="margin-top:10px;">✅ انجام شد و ثبت کن (سینک خودکار با نقشه راه)</button>
       </div>
-      ${n1406Html}
-      ${readyBanner}
-    `;
-
+      ${n1406Html}${readyBanner}`;
     document.getElementById('mission-complete-btn').addEventListener('click', () => {
-      const liveElapsedMins = Math.round(getElapsedMs() / 60000);
-      const manualMins = parseInt(toEnglishDigits(document.getElementById('mission-mins').value || ''), 10);
-      const minsToLog = liveElapsedMins >= 1 ? liveElapsedMins : (manualMins > 0 ? manualMins : task.defaultMinutes);
-
       const testsEl = document.getElementById('mission-tests');
       const correctEl = document.getElementById('mission-correct');
       const tests = testsEl ? (parseInt(toEnglishDigits(testsEl.value || '0'), 10) || 0) : 0;
       const correct = correctEl ? (parseInt(toEnglishDigits(correctEl.value || '0'), 10) || 0) : 0;
-
-      if (correct > tests && tests > 0) {
+      if (correct > tests) {
         showToast('تعداد درست نمی‌تواند از کل تست بیشتر باشد.');
         return;
       }
-
+      const chapterId = document.getElementById('mission-chapter').value || null;
+      const chapter = chapterId ? chapters.find((ch) => ch.id === chapterId) : null;
       if (task.canSyncSession && task.sessionNum && task.syncPart) {
         setSessionPart(task.subjectId, task.sessionNum, task.syncPart, true);
       }
-
+      if (chapter) {
+        if (!state.chapters[chapter.id]) state.chapters[chapter.id] = {};
+        const stage = task.logType === 'video' ? 'video'
+          : task.logType === 'nahaee' ? 'nahaee'
+          : task.logType === 'test_full' ? 'test_full'
+          : task.logType === 'review' ? 'test_m3' : 'test_m3';
+        state.chapters[chapter.id][stage] = true;
+      }
       state.logs.unshift({
         id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
         subjectId: task.subjectId,
         type: task.logType,
         sessionNum: task.sessionNum,
-        minutes: minsToLog,
-        tests,
-        correct,
+        chapterId,
+        chapterName: chapter ? chapter.name : '',
+        tests, correct,
         note: `${task.actionBadge} (مأموریت امروز)`,
         dateISO: todayISO,
         createdAt: new Date().toISOString()
       });
-
-      if (liveElapsedMins >= 1) {
-        timerState.running = false;
-        timerState.startedAt = null;
-        timerState.accumulatedMs = 0;
-        saveTimerState();
-        updateTimerUI();
-      }
-
       saveState();
       syncSessionInputSuggestion();
       renderTodayAll();
       renderPlanner();
       renderRoadmap();
-      showToast(`${task.headline} ثبت شد و برنامه جلو رفت ✅ (${toPersianDigits(minsToLog)} دقیقه)`);
+      renderAnalytics();
+      showToast(`${task.headline} ثبت شد و سوابق جلسه و مبحث به‌روزرسانی شد.`);
     });
-
     const quick1406Btn = document.getElementById('quick-complete-1406-btn');
     if (quick1406Btn && n1406 && n1406.chapter) {
       quick1406Btn.addEventListener('click', () => {
@@ -695,124 +674,16 @@
         state.chapters[ch.id].nahaee = true;
         state.logs.unshift({
           id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          subjectId: n1406.book.subjectId,
-          type: 'nahaee',
-          sessionNum: null,
-          minutes: 60,
-          tests: 0,
-          correct: 0,
-          note: `هدف ۱۴۰۶: ${ch.name}`,
-          dateISO: todayISO,
-          createdAt: new Date().toISOString()
+          subjectId: n1406.book.subjectId, type: 'nahaee', sessionNum: null,
+          chapterId: ch.id, chapterName: ch.name, tests: 0, correct: 0,
+          note: `هدف ۱۴۰۶: ${ch.name}`, dateISO: todayISO, createdAt: new Date().toISOString()
         });
         saveState();
-        renderTodayAll();
-        renderPlanner();
-        renderRoadmap();
+        renderTodayAll(); renderPlanner(); renderRoadmap(); renderAnalytics();
         const updatedR = getBookReadiness(n1406.book);
-        if (updatedR.isReady) {
-          showToast(`تبریک! 🏆 کتاب «${n1406.book.title}» کاملاً آماده امتحان نهایی ۱۴۰۶ شد!`);
-        } else {
-          showToast(`فصل «${ch.name}» تیک خورد و در سوابق ثبت شد ✅`);
-        }
+        showToast(updatedR.isReady ? `تبریک! کتاب «${n1406.book.title}» آماده امتحان نهایی شد!` : `فصل «${ch.name}» ثبت شد.`);
       });
     }
-  }
-
-  function loadTimerState() {
-    try {
-      const raw = localStorage.getItem(TIMER_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch (e) {}
-    return { mode: 'stopwatch', running: false, startedAt: null, accumulatedMs: 0 };
-  }
-
-  function saveTimerState() {
-    localStorage.setItem(TIMER_KEY, JSON.stringify(timerState));
-  }
-
-  function getElapsedMs() {
-    if (!timerState.running || !timerState.startedAt) return timerState.accumulatedMs;
-    return timerState.accumulatedMs + (Date.now() - timerState.startedAt);
-  }
-
-  function formatTimerClock(ms) {
-    const totalSec = Math.max(0, Math.floor(ms / 1000));
-    const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
-    const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
-    const s = String(totalSec % 60).padStart(2, '0');
-    return toPersianDigits(`${h}:${m}:${s}`);
-  }
-
-  function updateTimerUI() {
-    const elapsed = getElapsedMs();
-    let displayMs = elapsed;
-    if (timerState.mode === 'pomodoro') {
-      const target = 25 * 60 * 1000;
-      displayMs = Math.max(0, target - elapsed);
-      if (timerState.running && displayMs === 0) {
-        timerState.accumulatedMs = target;
-        timerState.running = false;
-        timerState.startedAt = null;
-        saveTimerState();
-        showToast('آفرین! ۲۵ دقیقه پومودورو تمام شد 🎉');
-      }
-    }
-    document.getElementById('timer-display').textContent = formatTimerClock(displayMs);
-    document.getElementById('timer-start-btn').hidden = timerState.running;
-    document.getElementById('timer-pause-btn').hidden = !timerState.running;
-
-    const hintEl = document.getElementById('mission-timer-hint');
-    if (hintEl) {
-      const mins = Math.round(elapsed / 60000);
-      hintEl.textContent = mins >= 1
-        ? `⏱️ زمان تایمر (${toPersianDigits(mins)} دقیقه) خودکار ثبت می‌شود`
-        : `یا تایمر بالا را بزن، یا با زمان پیش‌فرض (${toPersianDigits(hintEl.dataset.defaultMins || 90)} دقیقه) ثبت کن`;
-    }
-  }
-
-  function initTimer() {
-    const modeBtns = document.querySelectorAll('[data-timer-mode]');
-    modeBtns.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.timerMode === timerState.mode);
-      btn.addEventListener('click', () => {
-        if (timerState.running) {
-          showToast('ابتدا تایمر را متوقف کن.');
-          return;
-        }
-        timerState.mode = btn.dataset.timerMode;
-        timerState.accumulatedMs = 0;
-        saveTimerState();
-        modeBtns.forEach((b) => b.classList.toggle('active', b === btn));
-        updateTimerUI();
-      });
-    });
-
-    document.getElementById('timer-start-btn').addEventListener('click', () => {
-      timerState.running = true;
-      timerState.startedAt = Date.now();
-      saveTimerState();
-      updateTimerUI();
-    });
-
-    document.getElementById('timer-pause-btn').addEventListener('click', () => {
-      timerState.accumulatedMs = getElapsedMs();
-      timerState.running = false;
-      timerState.startedAt = null;
-      saveTimerState();
-      updateTimerUI();
-    });
-
-    document.getElementById('timer-reset-btn').addEventListener('click', () => {
-      timerState.running = false;
-      timerState.startedAt = null;
-      timerState.accumulatedMs = 0;
-      saveTimerState();
-      updateTimerUI();
-    });
-
-    updateTimerUI();
-    setInterval(updateTimerUI, 1000);
   }
 
   function syncSessionInputSuggestion() {
@@ -834,9 +705,16 @@
       (s) => `<option value="${s.id}">${s.name} — ${s.teacher}</option>`
     ).join('');
 
-    select.addEventListener('change', syncSessionInputSuggestion);
+    const chapterSelect = document.getElementById('log-chapter');
+    const refreshLogChapters = () => {
+      const list = CURRICULUM[select.value] || [];
+      chapterSelect.innerHTML = '<option value="">بدون انتخاب مبحث</option>' +
+        list.map((ch) => `<option value="${ch.id}">${escapeHtml(ch.name)}</option>`).join('');
+    };
+    select.addEventListener('change', () => { syncSessionInputSuggestion(); refreshLogChapters(); });
     document.getElementById('log-type').addEventListener('change', syncSessionInputSuggestion);
     syncSessionInputSuggestion();
+    refreshLogChapters();
 
     const dateInput = document.getElementById('log-date');
     dateInput.addEventListener('input', () => { dateInput.dataset.touched = '1'; });
@@ -847,7 +725,6 @@
       const type = document.getElementById('log-type').value;
       const sessionNum = parseInt(toEnglishDigits(document.getElementById('log-session-num').value || '0'), 10) || 0;
       const shouldSync = document.getElementById('log-session-sync').checked;
-      const minutes = parseInt(toEnglishDigits(document.getElementById('log-minutes').value), 10);
       const parsedDate = parseJalaliISO(dateInput.value);
       const tests = parseInt(toEnglishDigits(document.getElementById('log-tests').value || '0'), 10) || 0;
       const correct = parseInt(toEnglishDigits(document.getElementById('log-correct').value || '0'), 10) || 0;
@@ -855,10 +732,6 @@
 
       if (!parsedDate || parsedDate.jm < 1 || parsedDate.jm > 12 || parsedDate.jd < 1 || parsedDate.jd > 31) {
         showToast('فرمت تاریخ شمسی معتبر نیست (مثال: ۱۴۰۵/۰۹/۱۸)');
-        return;
-      }
-      if (!minutes || minutes < 1) {
-        showToast('مدت زمان مطالعه را درست وارد کن.');
         return;
       }
       if (correct > tests && tests > 0) {
@@ -871,13 +744,21 @@
         subjectId,
         type,
         sessionNum: sessionNum > 0 ? sessionNum : null,
-        minutes,
+        chapterId: document.getElementById('log-chapter').value || null,
+        chapterName: (CURRICULUM[subjectId] || []).find((ch) => ch.id === document.getElementById('log-chapter').value)?.name || '',
         tests,
         correct,
         note,
         dateISO: formatJalaliISO(parsedDate),
         createdAt: new Date().toISOString()
       });
+
+      const selectedChapterId = document.getElementById('log-chapter').value;
+      if (selectedChapterId) {
+        if (!state.chapters[selectedChapterId]) state.chapters[selectedChapterId] = {};
+        const stage = type === 'video' ? 'video' : type === 'nahaee' ? 'nahaee' : type === 'test_full' ? 'test_full' : 'test_m3';
+        state.chapters[selectedChapterId][stage] = true;
+      }
 
       let syncedMsg = '';
       if (shouldSync && sessionNum > 0 && sessionNum <= getSessionTotal(subjectId)) {
@@ -892,6 +773,7 @@
 
       saveState();
       document.getElementById('log-tests').value = '0';
+      document.getElementById('log-chapter').value = '';
       document.getElementById('log-correct').value = '0';
       document.getElementById('log-note').value = '';
       document.getElementById('extra-log-details').open = false;
@@ -899,6 +781,7 @@
       renderTodayAll();
       renderPlanner();
       renderRoadmap();
+      renderAnalytics();
       showToast(`مطالعه ثبت شد${syncedMsg} ✅`);
     });
   }
@@ -1270,7 +1153,6 @@
     const weekDates = getWeekDatesJalali(now);
     const listEl = document.getElementById('weekly-planner-list');
     const n1406 = getNahaee1406NextTask(todayJ);
-    let plannedHoursSum = 0;
 
     const daysHtml = weekDates.map((day, idx) => {
       const prevIso = idx > 0
@@ -1279,7 +1161,6 @@
       const shiftId = resolveShiftForDay(day.iso, prevIso, day.weekdayIndex);
       const subjId = resolveSubjectForDay(day.iso, day.weekdayIndex, phaseIdx);
       const shiftObj = SHIFT_TYPES[shiftId];
-      plannedHoursSum += shiftObj.avgHours;
 
       const liveTask = computeLiveTaskForDay(day.iso, day.weekdayIndex, shiftId, todayJ);
       const customNote = state.dailyPlans[day.iso] || '';
@@ -1299,7 +1180,7 @@
             <div>
               <strong>${day.display}</strong>
               ${day.isToday ? '<span class="badge badge-teal">امروز</span>' : ''}
-              <div class="history-meta">⏰ ${shiftObj.studyWindow} • ${shiftObj.shortTarget}</div>
+              <div class="history-meta">⏰ پنجره مطالعه: ${shiftObj.studyWindow}</div>
             </div>
           </div>
 
@@ -1332,15 +1213,7 @@
       `;
     }).join('');
 
-    const roundedSum = plannedHoursSum.toFixed(1).replace(/\.0$/, '');
-    const targetH = Number(state.weeklyTargetHours) || 20;
-    const summaryClass = plannedHoursSum >= targetH - 2 ? 'badge-teal' : 'badge-warn';
-
     listEl.innerHTML = `
-      <div class="planner-summary-bar">
-        <span>جمع ساعات با این شیفت‌ها:</span>
-        <span class="badge ${summaryClass}">${toPersianDigits(roundedSum)} ساعت (هدف: ${toPersianDigits(targetH)})</span>
-      </div>
       ${daysHtml}
     `;
 
@@ -1408,95 +1281,53 @@
   }
 
   function renderAnalytics() {
-    let totalMins = 0;
-    let totalTests = 0;
-    let totalCorrect = 0;
-    let videoMins = 0;
-    const bySubject = {};
-    SUBJECTS.forEach((s) => { bySubject[s.id] = 0; });
-
-    state.logs.forEach((l) => {
-      const m = Number(l.minutes) || 0;
-      totalMins += m;
-      totalTests += Number(l.tests) || 0;
-      totalCorrect += Number(l.correct) || 0;
-      if (l.type === 'video') videoMins += m;
-      bySubject[l.subjectId] = (bySubject[l.subjectId] || 0) + m;
-    });
-
-    const totalHours = (totalMins / 60).toFixed(1).replace(/\.0$/, '');
-    const avgPct = totalTests > 0 ? Math.round((totalCorrect / totalTests) * 100) : 0;
-    const videoRatio = totalMins > 0 ? Math.round((videoMins / totalMins) * 100) : 0;
-
+    const totalTests = state.logs.reduce((sum, log) => sum + (Number(log.tests) || 0), 0);
+    const totalCorrect = state.logs.reduce((sum, log) => sum + (Number(log.correct) || 0), 0);
+    const allSessionStats = SUBJECTS.map((subject) => getSubjectSessionStats(subject.id));
+    const videoCount = allSessionStats.reduce((sum, stats) => sum + stats.videoDone, 0);
+    const testActivityCount = allSessionStats.reduce((sum, stats) => sum + stats.testDone, 0);
+    const completedSessions = allSessionStats.reduce((sum, stats) => sum + stats.fullyDone, 0);
+    let chapterTotal = 0, chapterDone = 0;
+    Object.values(CURRICULUM).forEach((list) => list.forEach((chapter) => {
+      chapterTotal++;
+      const status = state.chapters[chapter.id] || {};
+      if (status.nahaee || (status.video && status.test_m3 && status.test_full)) chapterDone++;
+    }));
+    const chapterPct = chapterTotal ? Math.round(chapterDone / chapterTotal * 100) : 0;
+    const avgPct = totalTests ? Math.round(totalCorrect / totalTests * 100) : 0;
     document.getElementById('analytics-kpis').innerHTML = `
-      <div class="kpi-card">
-        <span class="kpi-val">${toPersianDigits(totalHours)} ساعت</span>
-        <span class="kpi-lbl">مجموع کل مطالعه تا امروز</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-val">${toPersianDigits(totalTests)}</span>
-        <span class="kpi-lbl">کل تست‌های زده‌شده</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-val">${toPersianDigits(avgPct)}٪</span>
-        <span class="kpi-lbl">میانگین درصد کل تست‌ها</span>
-      </div>
-      <div class="kpi-card">
-        <span class="kpi-val">${toPersianDigits(videoRatio)}٪ فیلم</span>
-        <span class="kpi-lbl">سهم فیلم در برابر تست/مرور</span>
-      </div>
-    `;
-
+      <div class="kpi-card"><span class="kpi-val">${toPersianDigits(completedSessions)}</span><span class="kpi-lbl">جلسات تکمیل‌شده کل</span></div>
+      <div class="kpi-card"><span class="kpi-val">${toPersianDigits(videoCount)}</span><span class="kpi-lbl">فیلم‌های دیده‌شده</span></div>
+      <div class="kpi-card"><span class="kpi-val">${toPersianDigits(chapterPct)}٪</span><span class="kpi-lbl">پیشرفت فصول کتاب درسی</span></div>
+      <div class="kpi-card"><span class="kpi-val">${toPersianDigits(totalTests)} | ${toPersianDigits(avgPct)}٪</span><span class="kpi-lbl">تعداد تست‌ها | میانگین درصد</span></div>`;
     const insights = [];
-    if (totalMins === 0) {
-      insights.push({
-        cls: '',
-        text: 'هنوز گزارشی ثبت نکرده‌ای! در تب «امروز» بعد از تمام کردن مأموریت روزانه، دکمه «انجام شد» را بزن تا سابقه مطالعاتی‌ات شروع شود.'
-      });
+    if (!state.logs.length) {
+      insights.push({ cls: '', text: 'هنوز گزارشی ثبت نشده است. پس از انجام مأموریت، آن را ثبت کن تا تحلیل جلسه‌ای و مبحثی فعال شود.' });
     } else {
-      if (videoRatio > 58) {
-        insights.push({
-          cls: 'warn',
-          text: `هشدار تله فیلم‌بینی: ${toPersianDigits(videoRatio)}٪ وقتت صرف دیدن فیلم شده! در روزهای بعد شبکاری و آف کامل، جلساتی که فیلمشان دیده شده را با تست ببند.`
-        });
+      if (videoCount >= 3 && videoCount > testActivityCount * 1.35) {
+        insights.push({ cls: 'warn', text: `هشدار تله فیلم‌بینی: ${toPersianDigits(videoCount)} فعالیت فیلم در برابر ${toPersianDigits(testActivityCount)} فعالیت تست/مرور ثبت شده است. فیلم‌های دیده‌شده را با تست و مرور همان جلسه ببند.` });
       } else {
-        insights.push({
-          cls: 'good',
-          text: `تعادل عالی بین فیلم (${toPersianDigits(videoRatio)}٪) و تست/مرور (${toPersianDigits(100 - videoRatio)}٪)! دقیقاً روی ریل استاندارد هستی.`
-        });
+        insights.push({ cls: 'good', text: `تعادل فعالیت‌ها قابل قبول است: ${toPersianDigits(videoCount)} فعالیت فیلم در برابر ${toPersianDigits(testActivityCount)} فعالیت تست/مرور.` });
       }
-      if ((bySubject.zist || 0) < totalMins * 0.22 && totalMins > 300) {
-        insights.push({
-          cls: 'warn',
-          text: 'سهم زیست‌شناسی کمتر از حد استاندارد تجربی است؛ مدار مهر عظیمی و مرور کتاب درسی را اولویت اول بگذار.'
-        });
-      }
+      const core = SUBJECTS.filter((s) => s.group === 'تخصصی');
+      const counts = core.map((s) => ({ name: cleanSubjName(s.id), done: getSubjectSessionStats(s.id).fullyDone }));
+      const max = Math.max(0, ...counts.map((x) => x.done));
+      const min = Math.min(...counts.map((x) => x.done));
+      if (max - min >= 3) insights.push({ cls: 'warn', text: `تعادل چهار درس تخصصی مناسب نیست: اختلاف جلسات کامل‌شده بین بیشترین و کمترین درس ${toPersianDigits(max - min)} جلسه است. ${counts.map((x) => `${x.name}: ${toPersianDigits(x.done)}`).join('، ')}.` });
+      else insights.push({ cls: 'good', text: `توزیع جلسات چهار درس تخصصی متعادل است: ${counts.map((x) => `${x.name} ${toPersianDigits(x.done)}`).join('، ')}.` });
     }
-    document.getElementById('mentor-insights-list').innerHTML = insights.map((i) => `
-      <div class="insight-item ${i.cls}">${i.text}</div>
-    `).join('');
-
-    const maxSubjMins = Math.max(60, ...Object.values(bySubject));
-    document.getElementById('subject-stats-list').innerHTML = SUBJECTS.map((s) => {
-      const m = bySubject[s.id] || 0;
-      const pct = Math.round((m / maxSubjMins) * 100);
-      return `
-        <div class="stat-bar-item">
-          <div class="stat-bar-head">
-            <span>${s.name}</span>
-            <strong>${formatMinutesFa(m)}</strong>
-          </div>
-          <div class="progress-track" style="height:8px;margin-bottom:4px;">
-            <div class="progress-fill" style="width:${pct}%;background:${s.color};"></div>
-          </div>
-        </div>
-      `;
+    document.getElementById('mentor-insights-list').innerHTML = insights.map((item) => `<div class="insight-item ${item.cls}">${item.text}</div>`).join('');
+    document.getElementById('subject-stats-list').innerHTML = SUBJECTS.filter((s) => s.group === 'تخصصی').map((subject) => {
+      const stats = getSubjectSessionStats(subject.id);
+      const pct = stats.total ? Math.round(stats.fullyDone / stats.total * 100) : 0;
+      return `<div class="stat-bar-item">
+        <div class="stat-bar-head"><span>${subject.name}</span><strong>${toPersianDigits(stats.fullyDone)} از ${toPersianDigits(stats.total)} جلسه (${toPersianDigits(pct)}٪)</strong></div>
+        <div class="progress-track" style="height:8px;margin-bottom:4px;"><div class="progress-fill" style="width:${pct}%;background:${subject.color};"></div></div>
+      </div>`;
     }).join('');
-
     const filterEl = document.getElementById('history-filter');
     const prevFilter = filterEl.value || 'all';
-    filterEl.innerHTML = `<option value="all">همه درس‌ها</option>` +
-      SUBJECTS.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
+    filterEl.innerHTML = `<option value="all">همه درس‌ها</option>` + SUBJECTS.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
     filterEl.value = prevFilter;
     renderHistoryList(prevFilter);
   }
@@ -1522,15 +1353,16 @@
     listEl.innerHTML = filtered.slice(0, 80).map((l) => {
       const subj = SUBJECTS.find((s) => s.id === l.subjectId);
       const sessText = l.sessionNum ? ` • جلسه ${toPersianDigits(l.sessionNum)}` : '';
-      const testText = l.tests > 0
-        ? ` | ${toPersianDigits(l.tests)} تست (${toPersianDigits(l.correct)} درست)`
+      const testPct = Number(l.tests) > 0 ? Math.round((Number(l.correct) || 0) / Number(l.tests) * 100) : 0;
+      const testText = Number(l.tests) > 0
+        ? ` | ${toPersianDigits(l.tests)} تست، ${toPersianDigits(testPct)}٪ (${toPersianDigits(l.correct || 0)} درست)`
         : '';
       return `
         <div class="history-item">
           <div>
             <strong>${subj ? subj.name : l.subjectId}</strong>
             <span class="badge badge-neutral">${typeLabels[l.type] || l.type}</span>
-            <div class="history-meta">${toPersianDigits(l.dateISO)}${sessText} • ${formatMinutesFa(l.minutes)}${testText}</div>
+            <div class="history-meta">${toPersianDigits(l.dateISO)}${sessText}${l.chapterName ? ` • ${escapeHtml(l.chapterName)}` : ''}${testText}</div>
             ${l.note ? `<div class="history-meta">${escapeHtml(l.note)}</div>` : ''}
           </div>
           <button type="button" class="delete-log-btn" data-del-log="${l.id}">حذف</button>
@@ -1550,7 +1382,8 @@
   }
 
   function renderBackupAndSettings() {
-    document.getElementById('weekly-target-input').value = state.weeklyTargetHours;
+    const targetInput = document.getElementById('weekly-session-target-input');
+    if (targetInput) targetInput.value = state.weeklyTargetSessions || 5;
     const infoEl = document.getElementById('last-backup-info');
     infoEl.textContent = state.lastBackupAt
       ? `آخرین خروجی بکاپ: ${state.lastBackupAt}`
@@ -1596,17 +1429,17 @@
   }
 
   function initBackupAndSettingsEvents() {
-    document.getElementById('save-target-btn').addEventListener('click', () => {
-      const val = parseInt(toEnglishDigits(document.getElementById('weekly-target-input').value), 10);
-      if (!val || val < 5 || val > 60) {
-        showToast('عدد معتبر بین ۵ تا ۶۰ وارد کن.');
+    document.getElementById('save-session-target-btn').addEventListener('click', () => {
+      const value = parseInt(toEnglishDigits(document.getElementById('weekly-session-target-input').value), 10);
+      if (!Number.isInteger(value) || value < 1 || value > 14) {
+        showToast('هدف هفتگی باید عددی بین ۱ تا ۱۴ جلسه باشد.');
         return;
       }
-      state.weeklyTargetHours = val;
+      state.weeklyTargetSessions = value;
       saveState();
       renderTodayAll();
       renderPlanner();
-      showToast(`هدف هفتگی روی ${toPersianDigits(val)} ساعت تنظیم شد.`);
+      showToast(`هدف هفتگی روی ${toPersianDigits(value)} جلسه تنظیم شد.`);
     });
 
     document.getElementById('export-json-btn').addEventListener('click', () => {
@@ -1615,7 +1448,7 @@
       saveState();
       const payload = {
         app: 'MedPath-1407-PWA',
-        version: 4,
+        version: 5,
         exportedAtJalali: state.lastBackupAt,
         exportedAtISO: new Date().toISOString(),
         data: state
@@ -1647,7 +1480,20 @@
           if (!confirm(`آیا مطمئنی می‌خواهی ${toPersianDigits(incoming.logs.length)} رکورد مطالعه از فایل جایگزین شود؟`)) {
             return;
           }
-          state = { ...structuredCloneSafe(DEFAULT_STATE), ...incoming };
+          state = {
+            ...structuredCloneSafe(DEFAULT_STATE),
+            ...incoming,
+            weeklyTargetSessions: Math.min(14, Math.max(1, Number(incoming.weeklyTargetSessions) || 5)),
+            logs: incoming.logs.map((log) => {
+              const clean = { ...log };
+              delete clean.minutes;
+              return clean;
+            }),
+            chapters: incoming.chapters && typeof incoming.chapters === 'object' ? incoming.chapters : {},
+            sessions: incoming.sessions && typeof incoming.sessions === 'object' ? incoming.sessions : {},
+            dailyShifts: incoming.dailyShifts && typeof incoming.dailyShifts === 'object' ? incoming.dailyShifts : {}
+          };
+          delete state.weeklyTargetHours;
           saveState();
           applyTheme();
           syncSessionInputSuggestion();
@@ -1695,7 +1541,6 @@
 
     initPWA();
     initNavigation();
-    initTimer();
     initLogForm();
     initRoadmapEvents();
     initBackupAndSettingsEvents();
